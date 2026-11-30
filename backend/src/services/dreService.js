@@ -8,11 +8,11 @@ const calculatePercentage = (value, base) => {
 };
 
 const hasEntriesInMonth = async (month, year) => {
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 0, 23, 59, 59);
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
+    const endDate = new Date(Date.UTC(year, month, 1));
 
   const count = await Entry.countDocuments({
-    date: { $gte: startDate, $lte: endDate },
+      date: { $gte: startDate, $lt: endDate },
     deleted: false,
   });
 
@@ -20,11 +20,36 @@ const hasEntriesInMonth = async (month, year) => {
 };
 
 const calculateDRE = async (month, year) => {
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 0, 23, 59, 59);
+    const closing = await MonthlyClosing.findOne({
+        month,
+        year,
+        closed: true,
+    });
+
+    const snapshotDRE = closing?.snapshotDRE;
+
+    const possuiSnapshotDREValido =
+        snapshotDRE &&
+        typeof snapshotDRE === 'object' &&
+        !Array.isArray(snapshotDRE) &&
+        Object.keys(snapshotDRE).length > 0 &&
+        Number.isFinite(snapshotDRE.receitaBruta) &&
+        Number.isFinite(snapshotDRE.receitaLiquida) &&
+        Number.isFinite(snapshotDRE.lucroLiquido);
+
+    if (possuiSnapshotDREValido) {
+        return {
+            ...snapshotDRE,
+            closed: true,
+            origemDados: 'snapshot_fechamento',
+        };
+    }
+
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
+    const endDate = new Date(Date.UTC(year, month, 1));
 
   const entries = await Entry.find({
-    date: { $gte: startDate, $lte: endDate },
+      date: { $gte: startDate, $lt: endDate },
     deleted: false,
   });
 
@@ -41,11 +66,19 @@ const calculateDRE = async (month, year) => {
     despesasFinanceiras: 0,
     outrasReceitas: 0,
     outrasDespesas: 0,
-    totalDespesas: 0,
-    lucroLiquido: 0,
-    closed: false,
-    hasEntries: entries.length > 0,
-    details: {
+      totalDespesas: 0,
+      lucroLiquido: 0,
+      movimentacoesFinanceiras: {
+          entradas: 0,
+          saidas: 0,
+          saldo: 0,
+      },
+      closed: Boolean(closing),
+      origemDados: closing
+          ? 'recalculado_sem_snapshot'
+          : 'calculo_atual',
+      hasEntries: entries.length > 0,
+      details: {
       receitaBrutaItems: [],
       deducoesItems: [],
       cmvItems: [],
@@ -53,7 +86,8 @@ const calculateDRE = async (month, year) => {
       despesasFinanceirasItems: [],
       outrasReceitasItems: [],
       outrasDespesasItems: [],
-    },
+      movimentacoesFinanceirasItems: [],
+      },
   };
 
   entries.forEach((entry) => {
@@ -90,17 +124,30 @@ const calculateDRE = async (month, year) => {
         dre.details.outrasReceitasItems.push(entry);
         break;
 
-      case 'outras_despesas':
-        dre.outrasDespesas += value;
-        dre.details.outrasDespesasItems.push(entry);
-        break;
+        case 'outras_despesas':
+            dre.outrasDespesas += value;
+            dre.details.outrasDespesasItems.push(entry);
+            break;
 
-      default:
-        break;
-    }
+        case 'movimentacoes_financeiras':
+            if (entry.type === 'income') {
+                dre.movimentacoesFinanceiras.entradas += value;
+                dre.details.movimentacoesFinanceirasItems.push(entry);
+            } else if (entry.type === 'expense') {
+                dre.movimentacoesFinanceiras.saidas += value;
+                dre.details.movimentacoesFinanceirasItems.push(entry);
+            }
+            break;
+
+        default:
+            break;    }
   });
 
-  dre.receitaLiquida = Number(dre.receitaBruta || 0) - Number(dre.deducoes || 0);
+    dre.movimentacoesFinanceiras.saldo =
+        dre.movimentacoesFinanceiras.entradas -
+        dre.movimentacoesFinanceiras.saidas;
+
+    dre.receitaLiquida = Number(dre.receitaBruta || 0) - Number(dre.deducoes || 0);
 
   dre.totalDespesas =
     Number(dre.deducoes || 0) +
@@ -183,6 +230,7 @@ const saveMonthlyClosing = async (month, year, dre, userId, auditInfo = {}) => {
     outrasDespesas: dre.outrasDespesas,
     totalDespesas: dre.totalDespesas,
     lucroLiquido: dre.lucroLiquido,
+    movimentacoesFinanceiras: dre.movimentacoesFinanceiras,
     percentuais: dre.percentuais,
     categoriesSnapshot,
     topExpenses,
@@ -209,11 +257,12 @@ const saveMonthlyClosing = async (month, year, dre, userId, auditInfo = {}) => {
       outrasDespesas: dre.outrasDespesas,
       totalDespesas: dre.totalDespesas,
       lucroLiquido: dre.lucroLiquido,
+      movimentacoesFinanceiras: dre.movimentacoesFinanceiras,
 
-      snapshotDRE: dre,
-      indicators: dre.percentuais,
-      categoriesSnapshot,
-      topExpensesSnapshot: topExpenses,
+        snapshotDRE: dre,
+        indicators: dre.percentuais,
+        categoriesSnapshot,
+        topExpensesSnapshot: topExpenses,
 
       closed: true,
       closedAt,
@@ -226,18 +275,19 @@ const saveMonthlyClosing = async (month, year, dre, userId, auditInfo = {}) => {
 
       nextMonthOpeningBalance: dre.lucroLiquido,
 
-      $push: {
-        versions: {
-          calculatedAt: closedAt,
-          auditHash,
-          values: {
-            receitaBruta: dre.receitaBruta,
-            receitaLiquida: dre.receitaLiquida,
-            lucroBruto: dre.lucroBruto,
-            lucroLiquido: dre.lucroLiquido,
-          },
+        $push: {
+            versions: {
+                calculatedAt: closedAt,
+                auditHash,
+                values: {
+                    receitaBruta: dre.receitaBruta,
+                    receitaLiquida: dre.receitaLiquida,
+                    lucroBruto: dre.lucroBruto,
+                    lucroLiquido: dre.lucroLiquido,
+                    movimentacoesFinanceiras: dre.movimentacoesFinanceiras,
+                },
+            },
         },
-      },
     },
     { upsert: true, new: true }
   );
@@ -262,18 +312,50 @@ const saveMonthlyClosing = async (month, year, dre, userId, auditInfo = {}) => {
   return closing;
 };
 
-const getTopExpenseCategories = async (month, year) => {
-  const startDate = new Date(year, month - 1, 1);
-  const endDate = new Date(year, month, 0, 23, 59, 59);
+const getTopExpenseCategories = async (month, year, incluirOrigem = false) => {
+    const closing = await MonthlyClosing.findOne({
+        month,
+        year,
+        closed: true,
+    });
 
-  const expenses = await Entry.aggregate([
-    {
-      $match: {
-        date: { $gte: startDate, $lte: endDate },
-        type: 'expense',
-        deleted: false,
-      },
-    },
+    if (
+        closing?.snapshotDRE &&
+        Array.isArray(closing.topExpensesSnapshot) &&
+        closing.topExpensesSnapshot.length > 0
+    ) {
+        return incluirOrigem
+            ? {
+                ranking: closing.topExpensesSnapshot,
+                origemDados: 'snapshot_fechamento',
+            }
+            : closing.topExpensesSnapshot;
+    }
+
+    if (
+        closing?.snapshotDRE &&
+        Array.isArray(closing.auditPayload?.topExpenses)
+    ) {
+        return incluirOrigem
+            ? {
+                ranking: closing.auditPayload.topExpenses,
+                origemDados: 'registro_auditoria',
+            }
+            : closing.auditPayload.topExpenses;
+    }
+
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
+    const endDate = new Date(Date.UTC(year, month, 1));
+
+    const expenses = await Entry.aggregate([
+        {
+            $match: {
+                date: { $gte: startDate, $lt: endDate },
+                type: 'expense',
+                dreGroup: { $ne: 'movimentacoes_financeiras' },
+                deleted: false,
+            },
+        },
     {
       $group: {
         _id: '$category',
@@ -285,7 +367,14 @@ const getTopExpenseCategories = async (month, year) => {
     { $limit: 5 },
   ]);
 
-  return expenses;
+    return incluirOrigem
+        ? {
+            ranking: expenses,
+            origemDados: closing
+                ? 'recalculado_sem_ranking'
+                : 'calculo_atual',
+        }
+        : expenses;
 };
 
 const getQuickSummary = async (month, year) => {
@@ -302,8 +391,8 @@ const getQuickSummary = async (month, year) => {
 const isMonthClosed = async (date) => {
   const entryDate = new Date(date);
 
-  const month = entryDate.getMonth() + 1;
-  const year = entryDate.getFullYear();
+    const month = entryDate.getUTCMonth() + 1;
+    const year = entryDate.getUTCFullYear();
 
   const closing = await MonthlyClosing.findOne({
     month,
@@ -390,19 +479,32 @@ const buildCategoriesSnapshot = (dre) => {
       date: item.date,
     })) || [],
 
-    outrasDespesas: dre.details?.outrasDespesasItems?.map((item) => ({
-      description: item.description,
-      category: item.category,
-      amount: Math.abs(Number(item.amount || 0)),
-      date: item.date,
-    })) || [],
-  };
+        outrasDespesas: dre.details?.outrasDespesasItems?.map((item) => ({
+            description: item.description,
+            category: item.category,
+            amount: Math.abs(Number(item.amount || 0)),
+            date: item.date,
+        })) || [],
+
+        movimentacoesFinanceiras: dre.details?.movimentacoesFinanceirasItems?.map((item) => ({
+            description: item.description,
+            category: item.category,
+            type: item.type,
+            amount: Math.abs(Number(item.amount || 0)),
+            date: item.date instanceof Date ? item.date.toISOString() : item.date,
+        })) || [],
+    };
 };
 
 const calculateAnnualDRE = async (year) => {
-  const months = [];
+    const months = [];
 
-  const annual = {
+    const coberturaMovimentacoesFinanceiras = {
+        mesesComDados: [],
+        mesesSemDados: [],
+    };
+
+    const annual = {
     year,
     receitaBruta: 0,
     deducoes: 0,
@@ -414,9 +516,14 @@ const calculateAnnualDRE = async (year) => {
     despesasFinanceiras: 0,
     outrasReceitas: 0,
     outrasDespesas: 0,
-    totalDespesas: 0,
-    lucroLiquido: 0,
-    emprestimos: 0,
+      totalDespesas: 0,
+      lucroLiquido: 0,
+      emprestimos: 0,
+      movimentacoesFinanceiras: {
+          entradas: 0,
+          saidas: 0,
+          saldo: 0,
+      },
   };
 
   for (let month = 1; month <= 12; month++) {
@@ -435,8 +542,11 @@ const calculateAnnualDRE = async (year) => {
       outrasDespesas: dre.outrasDespesas,
       totalDespesas: dre.totalDespesas,
       lucroLiquido: dre.lucroLiquido,
+      movimentacoesFinanceiras: dre.movimentacoesFinanceiras,
       margemLiquida: dre.percentuais?.margemLiquida || '0.00',
       hasEntries: dre.hasEntries,
+      closed: dre.closed,
+      origemDados: dre.origemDados,
     });
 
     annual.receitaBruta += dre.receitaBruta;
@@ -448,22 +558,49 @@ const calculateAnnualDRE = async (year) => {
     annual.resultadoOperacional += dre.resultadoOperacional;
     annual.despesasFinanceiras += dre.despesasFinanceiras;
     annual.outrasReceitas += dre.outrasReceitas;
-    annual.outrasDespesas += dre.outrasDespesas;
-    annual.totalDespesas += dre.totalDespesas;
-    annual.lucroLiquido += dre.lucroLiquido;
-  }
+      annual.outrasDespesas += dre.outrasDespesas;
+      annual.totalDespesas += dre.totalDespesas;
+      annual.lucroLiquido += dre.lucroLiquido;
 
-  const startDate = new Date(year, 0, 1);
-  const endDate = new Date(year, 11, 31, 23, 59, 59);
+      if (
+          dre.hasEntries === true &&
+          Number.isFinite(dre.movimentacoesFinanceiras?.entradas) &&
+          Number.isFinite(dre.movimentacoesFinanceiras?.saidas) &&
+          Number.isFinite(dre.movimentacoesFinanceiras?.saldo) &&
+          dre.movimentacoesFinanceiras.entradas >= 0 &&
+          dre.movimentacoesFinanceiras.saidas >= 0 &&
+          Math.round(dre.movimentacoesFinanceiras.entradas * 100) -
+          Math.round(dre.movimentacoesFinanceiras.saidas * 100) ===
+          Math.round(dre.movimentacoesFinanceiras.saldo * 100)
+      ) {
+          coberturaMovimentacoesFinanceiras.mesesComDados.push(month);
 
-  const expensesByCategory = await Entry.aggregate([
-    {
-      $match: {
-        date: { $gte: startDate, $lte: endDate },
-        type: 'expense',
-        deleted: false,
-      },
-    },
+          annual.movimentacoesFinanceiras.entradas +=
+              dre.movimentacoesFinanceiras.entradas;
+
+          annual.movimentacoesFinanceiras.saidas +=
+              dre.movimentacoesFinanceiras.saidas;
+      } else {
+          coberturaMovimentacoesFinanceiras.mesesSemDados.push(month);
+      }
+    }
+
+    annual.movimentacoesFinanceiras.saldo =
+        annual.movimentacoesFinanceiras.entradas -
+        annual.movimentacoesFinanceiras.saidas;
+
+    const startDate = new Date(Date.UTC(year, 0, 1));
+    const endDate = new Date(Date.UTC(year + 1, 0, 1));
+
+    const expensesByCategory = await Entry.aggregate([
+        {
+            $match: {
+                date: { $gte: startDate, $lt: endDate },
+                type: 'expense',
+                dreGroup: { $ne: 'movimentacoes_financeiras' },
+                deleted: false,
+            },
+        },
     {
       $group: {
         _id: '$category',
@@ -474,14 +611,15 @@ const calculateAnnualDRE = async (year) => {
     { $sort: { total: -1 } },
   ]);
 
-  const expensesByCostCenter = await Entry.aggregate([
-    {
-      $match: {
-        date: { $gte: startDate, $lte: endDate },
-        type: 'expense',
-        deleted: false,
-      },
-    },
+    const expensesByCostCenter = await Entry.aggregate([
+        {
+            $match: {
+                date: { $gte: startDate, $lt: endDate },
+                type: 'expense',
+                dreGroup: { $ne: 'movimentacoes_financeiras' },
+                deleted: false,
+            },
+        },
     {
       $group: {
         _id: '$costCenter',
@@ -495,15 +633,17 @@ const calculateAnnualDRE = async (year) => {
   const emprestimos = await Entry.aggregate([
     {
       $match: {
-        date: { $gte: startDate, $lte: endDate },
+            date: { $gte: startDate, $lt: endDate },
         type: 'expense',
-        category: 'emprestimos',
+            category: {
+                $in: ['emprestimos', 'amortizacao_emprestimos'],
+            },
         deleted: false,
       },
     },
     {
       $group: {
-        _id: '$category',
+            _id: null,
         total: { $sum: { $abs: '$amount' } },
         count: { $sum: 1 },
       },
@@ -532,13 +672,20 @@ const calculateAnnualDRE = async (year) => {
     months,
     annualDRE: annual,
     percentuais,
-    expensesByCategory,
-    expensesByCostCenter,
-    patrimonialPreview: {
-      emprestimosPagosNoAno: annual.emprestimos,
-      observacao:
-        'Valor separado para futura composição de passivo/amortização no Balanço Patrimonial.',
-    },
+      expensesByCategory,
+      expensesByCostCenter,
+      origemAgregacoesAnuais: {
+          expensesByCategory: 'lancamentos_atuais',
+          expensesByCostCenter: 'lancamentos_atuais',
+          emprestimosPagosNoAno: 'lancamentos_atuais',
+      },
+      patrimonialPreview: {
+          emprestimosPagosNoAno: annual.emprestimos,
+          movimentacoesFinanceiras: annual.movimentacoesFinanceiras,
+          coberturaMovimentacoesFinanceiras,
+          observacao:
+              'Indicador histórico de empréstimos preservado separadamente das movimentações financeiras. Os valores movimentados no período não representam necessariamente o saldo devedor dos empréstimos.',
+      },
     totals: {
       receitaAnual: annual.receitaLiquida,
       lucroAnual: annual.lucroLiquido,

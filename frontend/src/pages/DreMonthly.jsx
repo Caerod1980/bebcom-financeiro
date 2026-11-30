@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FileSpreadsheet, Loader, CheckCircle, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import * as XLSX from 'xlsx';
@@ -10,11 +10,37 @@ import { formatCurrency } from '../utils/formatCurrency';
 const DreMonthly = () => {
   const [loading, setLoading] = useState(true);
   const [closing, setClosing] = useState(false);
-  const [dre, setDre] = useState(null);
-  const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
-  const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+    const [dre, setDre] = useState(null);
+    const [dreLoadedPeriod, setDreLoadedPeriod] = useState(null);
+    const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
+    const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
 
-  const months = [
+    const dreRequestIdRef = useRef(0);
+
+    const movimentacoesFinanceiras = dre?.movimentacoesFinanceiras;
+
+    const possuiMovimentacoesFinanceiras =
+        Number.isFinite(movimentacoesFinanceiras?.entradas) &&
+        Number.isFinite(movimentacoesFinanceiras?.saidas) &&
+        Number.isFinite(movimentacoesFinanceiras?.saldo) &&
+        movimentacoesFinanceiras.entradas >= 0 &&
+        movimentacoesFinanceiras.saidas >= 0 &&
+        Math.round(movimentacoesFinanceiras.entradas * 100) -
+        Math.round(movimentacoesFinanceiras.saidas * 100) ===
+        Math.round(movimentacoesFinanceiras.saldo * 100);
+
+    const descricoesOrigemDRE = {
+        snapshot_fechamento: 'Dados históricos do fechamento mensal.',
+        recalculado_sem_snapshot: 'Mês fechado sem snapshot histórico. Valores recalculados a partir dos lançamentos atuais.',
+        calculo_atual: 'Demonstrativo calculado a partir dos lançamentos atuais.',
+    };
+
+    const descricaoOrigemDRE =
+        Object.prototype.hasOwnProperty.call(descricoesOrigemDRE, dre?.origemDados)
+            ? descricoesOrigemDRE[dre.origemDados]
+            : 'Origem dos dados não identificada.';
+
+    const months = [
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
   ];
@@ -23,27 +49,43 @@ const DreMonthly = () => {
     loadDRE();
   }, [selectedMonth, selectedYear]);
 
-  const loadDRE = async () => {
-    try {
-      setLoading(true);
-      const response = await dreService.getMonthly(selectedMonth, selectedYear);
-      setDre(response.data);
-    } catch (error) {
-      toast.error('Erro ao carregar DRE');
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const loadDRE = async () => {
+        const requestId = ++dreRequestIdRef.current;
+
+        try {
+            setLoading(true);
+
+            const response = await dreService.getMonthly(selectedMonth, selectedYear);
+
+            if (requestId !== dreRequestIdRef.current) return;
+
+            setDre(response.data);
+            setDreLoadedPeriod({
+                month: selectedMonth,
+                year: selectedYear,
+            });
+        } catch (error) {
+            if (requestId !== dreRequestIdRef.current) return;
+
+            setDre(null);
+            setDreLoadedPeriod(null);
+            toast.error('Erro ao carregar DRE');
+            console.error(error);
+        } finally {
+            if (requestId === dreRequestIdRef.current) {
+                setLoading(false);
+            }
+        }
+    };
 
   const handleCloseMonth = async () => {
     if (!confirm('Tem certeza que deseja fechar este mês? Esta ação será definitiva.')) return;
 
     try {
       setClosing(true);
-      await dreService.closeMonth(selectedMonth, selectedYear);
-      toast.success('Mês fechado com sucesso!');
-      loadDRE();
+        await dreService.closeMonth(selectedMonth, selectedYear);
+        toast.success('Mês fechado com sucesso!');
+        await loadDRE();
     } catch (error) {
       toast.error(error.response?.data?.error || 'Erro ao fechar mês');
     } finally {
@@ -58,6 +100,7 @@ const DreMonthly = () => {
       ['DEMONSTRAÇÃO DO RESULTADO DO EXERCÍCIO', '', ''],
       ['Empresa', 'Bebidas & Companhia', ''],
       ['Período', `${months[selectedMonth - 1]} de ${selectedYear}`, ''],
+      ['Origem dos Dados', descricaoOrigemDRE, ''],
       ['', '', ''],
       ['Descrição', 'Valor', '% Receita Líquida'],
       ['Receita Bruta', dre.receitaBruta, ''],
@@ -70,18 +113,69 @@ const DreMonthly = () => {
       ['(-) Despesas Financeiras', dre.despesasFinanceiras, ''],
       ['Outras Receitas', dre.outrasReceitas, ''],
       ['Outras Despesas', dre.outrasDespesas, ''],
-      ['Resultado Líquido do Período', dre.lucroLiquido, `${dre.percentuais?.margemLiquida || '0.00'}%`],
-    ];
+          ['Resultado Líquido do Período', dre.lucroLiquido, `${dre.percentuais?.margemLiquida || '0.00'}%`],
+          ['', '', ''],
+          ['Movimentações Financeiras — Fora do Resultado Econômico', '', ''],
+          ...(possuiMovimentacoesFinanceiras
+              ? [
+                  ['Entradas Financeiras', movimentacoesFinanceiras.entradas, ''],
+                  ['Saídas Financeiras', movimentacoesFinanceiras.saidas, ''],
+                  ['Saldo das Movimentações', movimentacoesFinanceiras.saldo, ''],
+              ]
+              : [
+                  ['Informações financeiras indisponíveis ou inconsistentes para este período.', '', ''],
+              ]),
+          ['', '', ''],
+          ['Essas movimentações não integram o resultado econômico do período.', '', ''],
+          ['O saldo apresentado não representa necessariamente o caixa disponível ou o saldo devedor dos empréstimos.', '', ''],
+      ];
   };
 
   const handleExportExcel = () => {
     if (!dre) return;
 
-    const worksheet = XLSX.utils.aoa_to_sheet(getDreRows());
-    worksheet['!cols'] = [{ wch: 38 }, { wch: 18 }, { wch: 18 }];
+      const worksheet = XLSX.utils.aoa_to_sheet(getDreRows());
+      worksheet['!cols'] = [{ wch: 42 }, { wch: 22 }, { wch: 22 }];
 
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'DRE Mensal');
+      const range = XLSX.utils.decode_range(worksheet['!ref']);
+
+      for (let row = range.s.r; row <= range.e.r; row++) {
+          const address = XLSX.utils.encode_cell({ r: row, c: 1 });
+          const cell = worksheet[address];
+
+          if (cell?.t === 'n') {
+              cell.z = '"R$" #,##0.00;-"R$" #,##0.00';
+          }
+      }
+
+      const merges = [];
+
+      for (let row = range.s.r; row <= range.e.r; row++) {
+          const label = worksheet[XLSX.utils.encode_cell({ r: row, c: 0 })]?.v;
+
+          if (label === 'Origem dos Dados') {
+              merges.push({
+                  s: { r: row, c: 1 },
+                  e: { r: row, c: 2 },
+              });
+          } else if (
+              label === 'DEMONSTRAÇÃO DO RESULTADO DO EXERCÍCIO' ||
+              label === 'Movimentações Financeiras — Fora do Resultado Econômico' ||
+              label === 'Informações financeiras indisponíveis ou inconsistentes para este período.' ||
+              label === 'Essas movimentações não integram o resultado econômico do período.' ||
+              label === 'O saldo apresentado não representa necessariamente o caixa disponível ou o saldo devedor dos empréstimos.'
+          ) {
+              merges.push({
+                  s: { r: row, c: 0 },
+                  e: { r: row, c: 2 },
+              });
+          }
+      }
+
+      worksheet['!merges'] = merges;
+
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'DRE Mensal');
 
     XLSX.writeFile(
       workbook,
@@ -107,10 +201,17 @@ const DreMonthly = () => {
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    doc.text(`Período: ${period}`, 105, 34, { align: 'center' });
-    doc.text(`Data de emissão: ${emittedAt}`, 105, 40, { align: 'center' });
+      doc.text(`Período: ${period}`, 105, 34, { align: 'center' });
+      doc.text(`Data de emissão: ${emittedAt}`, 105, 40, { align: 'center' });
 
-    const tableBody = [
+      doc.setFontSize(9);
+
+      const linhasOrigemPDF = doc.splitTextToSize(descricaoOrigemDRE, 178);
+      doc.text(linhasOrigemPDF, 105, 46, { align: 'center' });
+
+      const inicioTabelaPDF = 46 + linhasOrigemPDF.length * 4 + 6;
+
+      const tableBody = [
       ['Receita Bruta', formatCurrency(dre.receitaBruta), '-'],
       ['(-) Deduções', formatCurrency(dre.deducoes), '-'],
       ['Receita Líquida', formatCurrency(dre.receitaLiquida), '100.00%'],
@@ -124,12 +225,13 @@ const DreMonthly = () => {
       ['Resultado Líquido do Período', formatCurrency(dre.lucroLiquido), `${dre.percentuais?.margemLiquida || '0.00'}%`],
     ];
 
-    autoTable(doc, {
-      startY: 50,
-      head: [['Descrição', 'Valor', '% Receita Líquida']],
-      body: tableBody,
-      theme: 'grid',
-      headStyles: {
+      autoTable(doc, {
+          startY: inicioTabelaPDF,
+          head: [['Descrição', 'Valor', '% Receita Líquida']],
+          body: tableBody,
+          theme: 'grid',
+          margin: { top: 16, bottom: 20, left: 16, right: 16 },
+          headStyles: {
         fillColor: [31, 41, 55],
         textColor: 255,
         fontStyle: 'bold',
@@ -162,15 +264,98 @@ const DreMonthly = () => {
       },
     });
 
-    const finalY = doc.lastAutoTable.finalY + 10;
+      const movimentacoesBodyPDF = possuiMovimentacoesFinanceiras
+          ? [
+              ['Entradas Financeiras', formatCurrency(movimentacoesFinanceiras.entradas)],
+              ['Saídas Financeiras', formatCurrency(movimentacoesFinanceiras.saidas)],
+              ['Saldo das Movimentações', formatCurrency(movimentacoesFinanceiras.saldo)],
+          ]
+          : [
+              [{
+                  content: 'Informações financeiras indisponíveis ou inconsistentes para este período.',
+                  colSpan: 2,
+                  styles: {
+                      textColor: [146, 64, 14],
+                      fillColor: [255, 251, 235],
+                  },
+              }],
+          ];
 
-    doc.setFontSize(9);
-    doc.setFont('helvetica', 'normal');
+      autoTable(doc, {
+          startY: doc.lastAutoTable.finalY + 8,
+          head: [
+              [{
+                  content: 'Movimentações Financeiras — Fora do Resultado Econômico',
+                  colSpan: 2,
+              }],
+              ['Descrição', 'Valor'],
+          ],
+          body: movimentacoesBodyPDF,
+          theme: 'grid',
+          pageBreak: 'avoid',
+          margin: { top: 16, bottom: 20, left: 16, right: 16 },
+          headStyles: {
+              fillColor: [31, 41, 55],
+              textColor: 255,
+              fontStyle: 'bold',
+          },
+          styles: {
+              fontSize: 9,
+              cellPadding: 2,
+          },
+          columnStyles: {
+              0: { cellWidth: 133 },
+              1: { cellWidth: 45, halign: 'right' },
+          },
+          didParseCell: (data) => {
+              if (
+                  data.section === 'body' &&
+                  data.row.raw?.[0] === 'Saldo das Movimentações'
+              ) {
+                  data.cell.styles.fontStyle = 'bold';
+                  data.cell.styles.fillColor = [245, 245, 245];
+              }
+          },
+      });
 
-    if (dre.closed) {
-      doc.text('Status: Mês fechado oficialmente', 14, finalY);
+      doc.setFontSize(9);
+      doc.setFont('helvetica', 'normal');
 
-      if (dre.auditHash) {
+      const observacoesFinanceirasPDF = doc.splitTextToSize(
+          'Essas movimentações não integram o resultado econômico do período. O saldo apresentado não representa necessariamente o caixa disponível ou o saldo devedor dos empréstimos.',
+          178
+      );
+
+      const alturaObservacoesPDF = observacoesFinanceirasPDF.length * 4;
+      const limiteConteudoPDF = doc.internal.pageSize.getHeight() - 20;
+
+      let inicioObservacoesPDF = doc.lastAutoTable.finalY + 7;
+
+      if (inicioObservacoesPDF + alturaObservacoesPDF + 32 > limiteConteudoPDF) {
+          doc.addPage();
+          inicioObservacoesPDF = 20;
+      }
+
+      doc.setTextColor(100);
+      doc.text(observacoesFinanceirasPDF, 16, inicioObservacoesPDF);
+      doc.setTextColor(0);
+
+      const finalY = inicioObservacoesPDF + alturaObservacoesPDF + 6;
+
+      if (dre.closed) {
+          const statusFechamentoPDF =
+              dre.origemDados === 'snapshot_fechamento'
+                  ? 'Status: Mês fechado — demonstrativo histórico'
+                  : dre.origemDados === 'recalculado_sem_snapshot'
+                      ? 'Status: Mês fechado — demonstrativo recalculado'
+                      : 'Status: Mês fechado — origem histórica não confirmada';
+
+          doc.text(statusFechamentoPDF, 14, finalY);
+
+          if (
+              dre.origemDados === 'snapshot_fechamento' &&
+              dre.auditHash
+          ) {
         doc.text('Hash de auditoria SHA256:', 14, finalY + 7);
         doc.setFontSize(7);
         doc.text(String(dre.auditHash), 14, finalY + 12, { maxWidth: 180 });
@@ -188,17 +373,43 @@ const DreMonthly = () => {
       doc.text('Status: Relatório preliminar — mês ainda não fechado', 14, finalY);
     }
 
-    doc.setFontSize(8);
-    doc.setTextColor(120);
-    doc.text(
-      'Documento gerado pelo Bebcom Financeiro — Bebidas & Companhia',
-      105,
-      287,
-      { align: 'center' }
-    );
+      const totalPaginasPDF = doc.getNumberOfPages();
 
-    doc.save(`DRE_Oficial_Bebidas_e_Companhia_${period.replaceAll(' ', '_')}.pdf`);
-    toast.success('PDF oficial gerado com sucesso!');
+      for (let paginaPDF = 1; paginaPDF <= totalPaginasPDF; paginaPDF++) {
+          doc.setPage(paginaPDF);
+
+          const larguraPaginaPDF = doc.internal.pageSize.getWidth();
+          const alturaPaginaPDF = doc.internal.pageSize.getHeight();
+
+          doc.setFont('helvetica', 'normal');
+          doc.setFontSize(8);
+          doc.setTextColor(120);
+
+          doc.text(
+              'Documento gerado pelo Bebcom Financeiro — Bebidas & Companhia',
+              larguraPaginaPDF / 2,
+              alturaPaginaPDF - 10,
+              { align: 'center' }
+          );
+
+          doc.text(
+              `Página ${paginaPDF} de ${totalPaginasPDF}`,
+              larguraPaginaPDF / 2,
+              alturaPaginaPDF - 5,
+              { align: 'center' }
+          );
+      }
+
+      const tipoDocumentoPDF = !dre.closed
+          ? 'Preliminar'
+          : dre.origemDados === 'snapshot_fechamento'
+              ? 'Historico'
+              : dre.origemDados === 'recalculado_sem_snapshot'
+                  ? 'Recalculado'
+                  : 'Origem_Nao_Confirmada';
+
+      doc.save(`DRE_${tipoDocumentoPDF}_Bebidas_e_Companhia_${period.replaceAll(' ', '_')}.pdf`);
+      toast.success('PDF gerado com sucesso!');
   };
 
   const Line = ({ label, value, percent, bold = false, highlight = false }) => (
@@ -228,17 +439,34 @@ const DreMonthly = () => {
     </div>
   );
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-80">
-        <Loader className="w-10 h-10 animate-spin text-amber-500" />
-      </div>
-    );
-  }
+    const possuiDREPeriodoAtual =
+        Boolean(dre) &&
+        dreLoadedPeriod?.month === selectedMonth &&
+        dreLoadedPeriod?.year === selectedYear;
 
-  if (!dre) {
-    return <p className="text-gray-500">Erro ao carregar DRE</p>;
-  }
+    if (loading || (dre && !possuiDREPeriodoAtual)) {
+        return (
+            <div className="flex items-center justify-center h-80">
+                <Loader className="w-10 h-10 animate-spin text-amber-500" />
+            </div>
+        );
+    }
+
+    if (!possuiDREPeriodoAtual) {
+        return (
+            <div className="flex flex-col items-center justify-center h-80 gap-4">
+                <p className="text-gray-500">
+                    Não foi possível carregar a DRE do período selecionado.
+                </p>
+                <button
+                    onClick={loadDRE}
+                    className="px-4 py-2 bg-amber-500 text-white rounded-lg hover:bg-amber-600 text-sm font-medium"
+                >
+                    Tentar novamente
+                </button>
+            </div>
+        );
+    }
 
   return (
     <div className="p-3 sm:p-4 md:p-6 print:p-0">
@@ -249,27 +477,29 @@ const DreMonthly = () => {
             <p className="text-sm text-gray-600 mt-1">DRE mensal da Bebidas & Companhia</p>
           </div>
 
-          <div className="flex gap-2">
-            <select
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
-              className="input-field w-40"
-            >
-              {months.map((month, index) => (
-                <option key={month} value={index + 1}>{month}</option>
-              ))}
-            </select>
+                  <div className="flex gap-2">
+                      <select
+                          value={selectedMonth}
+                          onChange={(e) => setSelectedMonth(parseInt(e.target.value))}
+                          disabled={closing}
+                          className="input-field w-40 disabled:opacity-50"
+                      >
+                          {months.map((month, index) => (
+                              <option key={month} value={index + 1}>{month}</option>
+                          ))}
+                      </select>
 
-            <select
-              value={selectedYear}
-              onChange={(e) => setSelectedYear(parseInt(e.target.value))}
-              className="input-field w-28"
-            >
-              {[2024, 2025, 2026, 2027].map((year) => (
-                <option key={year} value={year}>{year}</option>
-              ))}
-            </select>
-          </div>
+                      <select
+                          value={selectedYear}
+                          onChange={(e) => setSelectedYear(parseInt(e.target.value))}
+                          disabled={closing}
+                          className="input-field w-28 disabled:opacity-50"
+                      >
+                          {[2024, 2025, 2026, 2027].map((year) => (
+                              <option key={year} value={year}>{year}</option>
+                          ))}
+                      </select>
+                  </div>
         </div>
 
         <div className="flex flex-wrap gap-3 mt-5">
@@ -285,8 +515,8 @@ const DreMonthly = () => {
             onClick={handleExportPDF}
             className="flex items-center gap-2 px-4 py-2 bg-blue-700 text-white rounded-lg hover:bg-blue-800 text-sm"
           >
-            <FileText className="w-4 h-4" />
-            PDF Oficial
+                      <FileText className="w-4 h-4" />
+                      Exportar PDF
           </button>
 
           {!dre.closed ? (
@@ -319,10 +549,19 @@ const DreMonthly = () => {
           <p className="text-gray-700 mt-1 font-medium">
             Demonstração do Resultado do Exercício
           </p>
-          <p className="text-sm text-gray-600 mt-1">
-            Período: {months[selectedMonth - 1]} de {selectedYear}
-          </p>
-        </div>
+                  <p className="text-sm text-gray-600 mt-1">
+                      Período: {months[selectedMonth - 1]} de {selectedYear}
+                  </p>
+
+                  <p className={`mt-3 text-xs font-medium ${dre.origemDados === 'snapshot_fechamento'
+                          ? 'text-green-700'
+                          : dre.origemDados === 'calculo_atual'
+                              ? 'text-gray-600'
+                              : 'text-amber-800'
+                      }`}>
+                      {descricaoOrigemDRE}
+                  </p>
+              </div>
 
         <div className="p-6 print:p-4">
           <Section>1. Receita</Section>
@@ -343,14 +582,46 @@ const DreMonthly = () => {
           <Line label="Outras Receitas" value={dre.outrasReceitas} />
           <Line label="Outras Despesas" value={dre.outrasDespesas} />
 
-          <Line
-            label="Resultado Líquido do Período"
-            value={dre.lucroLiquido}
-            percent={dre.percentuais?.margemLiquida || '0.00'}
-            bold
-            highlight
-          />
-        </div>
+                  <Line
+                      label="Resultado Líquido do Período"
+                      value={dre.lucroLiquido}
+                      percent={dre.percentuais?.margemLiquida || '0.00'}
+                      bold
+                      highlight
+                  />
+
+                  <div className="mt-8 pt-4 border-t-2 border-gray-200">
+                      <Section>Movimentações Financeiras — Fora do Resultado Econômico</Section>
+
+                      {possuiMovimentacoesFinanceiras ? (
+                          <>
+                              <Line
+                                  label="Entradas Financeiras"
+                                  value={movimentacoesFinanceiras.entradas}
+                              />
+                              <Line
+                                  label="Saídas Financeiras"
+                                  value={movimentacoesFinanceiras.saidas}
+                              />
+                              <Line
+                                  label="Saldo das Movimentações"
+                                  value={movimentacoesFinanceiras.saldo}
+                                  bold
+                              />
+                          </>
+                      ) : (
+                          <p className="text-sm text-amber-700 bg-amber-50 rounded-lg p-3">
+                              Informações financeiras indisponíveis ou inconsistentes para este período.
+                          </p>
+                      )}
+
+                      <p className="mt-3 text-xs text-gray-500">
+                          Essas movimentações não integram o resultado econômico do período.
+                          O saldo apresentado não representa necessariamente o caixa disponível
+                          ou o saldo devedor dos empréstimos.
+                      </p>
+                  </div>
+              </div>
 
         <div className="px-6 py-4 bg-gray-50 text-center text-xs text-gray-500 print:bg-white print:border-t print:border-gray-300">
           Relatório gerado pelo Bebcom Financeiro

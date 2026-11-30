@@ -33,14 +33,18 @@ const Accounts = () => {
   const [summary, setSummary] = useState({});
   const [cashFlow, setCashFlow] = useState([]);
   const [realizedCashFlow, setRealizedCashFlow] = useState([]);
-  const [cashFlowFilters, setCashFlowFilters] = useState(() => {
-  const currentDate = new Date();
+    const [cashFlowFilters, setCashFlowFilters] = useState(() => {
+        const currentDate = new Date().toLocaleDateString('sv-SE', {
+            timeZone: 'America/Sao_Paulo',
+        });
 
-  return {
-    month: currentDate.getMonth() + 1,
-    year: currentDate.getFullYear(),
-  };
-});
+        const [year, month] = currentDate.split('-').map(Number);
+
+        return {
+            month,
+            year,
+        };
+    });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -65,7 +69,9 @@ const Accounts = () => {
     description: '',
     person: '',
     amount: '',
-    dueDate: new Date().toISOString().slice(0, 10),
+      dueDate: new Date().toLocaleDateString('sv-SE', {
+          timeZone: 'America/Sao_Paulo',
+      }),
     category: '',
     channel: '',
     costCenter: '',
@@ -91,9 +97,13 @@ const Accounts = () => {
       { value: 'taxas_mercado_pago', label: 'Taxas Mercado Pago' },
       { value: 'taxas_ifood', label: 'Taxas iFood' },
       { value: 'emprestimos', label: 'Empréstimos' },
+      { value: 'amortizacao_emprestimos', label: 'Amortização de Empréstimos' },
+      { value: 'juros', label: 'Juros' },
       { value: 'impostos', label: 'Impostos' },
       { value: 'manutencao', label: 'Manutenção' },
+      { value: 'materiais_limpeza', label: 'Materiais de Limpeza' },
       { value: 'embalagens', label: 'Embalagens' },
+      { value: 'perdas', label: 'Perdas' },
       { value: 'outras_despesas', label: 'Outras Despesas' },
     ],
     receivable: [
@@ -102,6 +112,7 @@ const Accounts = () => {
       { value: 'vendas_ifood', label: 'Venda iFood' },
       { value: 'vendas_lounge', label: 'Venda Lounge' },
       { value: 'eventos', label: 'Eventos' },
+      { value: 'emprestimos_recebidos', label: 'Empréstimos Recebidos' },
       { value: 'outras_receitas', label: 'Outras Receitas' },
     ],
   };
@@ -255,12 +266,19 @@ useEffect(() => {
     try {
       setSaving(true);
 
-      const payload = {
-        ...formData,
-        amount: Math.abs(Number(formData.amount || 0)),
-        channel: formData.type === 'receivable' ? formData.channel : '',
-        costCenter: formData.type === 'payable' ? formData.costCenter : '',
-      };
+        const payload = isFinanciallyLocked
+            ? {
+                description: formData.description,
+                person: formData.person,
+                dueDate: formData.dueDate,
+                notes: formData.notes,
+            }
+            : {
+                ...formData,
+                amount: Math.abs(Number(formData.amount || 0)),
+                channel: formData.type === 'receivable' ? formData.channel : '',
+                costCenter: formData.type === 'payable' ? formData.costCenter : '',
+            };
 
       if (editingAccount) {
         await accountService.update(editingAccount._id, payload);
@@ -281,15 +299,11 @@ useEffect(() => {
     }
   };
 
-  const getTodayLocalDate = () => {
-  const now = new Date();
-
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-};
+    const getTodayLocalDate = () => {
+        return new Date().toLocaleDateString('sv-SE', {
+            timeZone: 'America/Sao_Paulo',
+        });
+    };
 
   const handleSettle = async (account) => {
     const label = account.type === 'payable' ? 'paga' : 'recebida';
@@ -408,9 +422,18 @@ useEffect(() => {
     );
   };
 
-  const availableCategories = formData.type
-    ? categories[formData.type]
-    : [...categories.payable, ...categories.receivable];
+    const isFinanciallyLocked = Boolean(
+        editingAccount &&
+        (
+            ['paid', 'received'].includes(editingAccount.status) ||
+            editingAccount.entryGenerated ||
+            editingAccount.generatedEntry
+        )
+    );
+
+    const availableCategories = formData.type
+        ? categories[formData.type]
+        : [...categories.payable, ...categories.receivable];
 
   const filterCategories = filters.type
     ? categories[filters.type]
@@ -882,16 +905,32 @@ useEffect(() => {
             </button>
           </div>
 
-          <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            <select
-              value={formData.type}
-              onChange={(e) => handleChange('type', e.target.value)}
-              className="input-field"
-              required
-            >
-              <option value="payable">A pagar</option>
-              <option value="receivable">A receber</option>
-            </select>
+                  {isFinanciallyLocked && (
+                      <div className="flex items-start gap-3 bg-amber-50 border border-amber-200 rounded-lg p-4 mb-4">
+                          <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0" />
+                          <div>
+                              <p className="text-sm font-semibold text-amber-800">
+                                  Conta com baixa financeira registrada
+                              </p>
+                              <p className="text-sm text-amber-700 mt-1">
+                                  Os dados financeiros estão protegidos para preservar a integridade do lançamento vinculado.
+                                  Apenas descrição, pessoa/empresa, vencimento e observações podem ser alterados.
+                              </p>
+                          </div>
+                      </div>
+                  )}
+
+                  <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                      <select
+                          value={formData.type}
+                          onChange={(e) => handleChange('type', e.target.value)}
+                          disabled={isFinanciallyLocked}
+                          className="input-field"
+                          required
+                      >
+                          <option value="payable">A pagar</option>
+                          <option value="receivable">A receber</option>
+                      </select>
 
             <input
               type="text"
@@ -910,16 +949,17 @@ useEffect(() => {
               placeholder="Pessoa/Empresa"
             />
 
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              value={formData.amount}
-              onChange={(e) => handleChange('amount', e.target.value)}
-              className="input-field"
-              placeholder="Valor"
-              required
-            />
+                      <input
+                          type="number"
+                          step="0.01"
+                          min="0.01"
+                          value={formData.amount}
+                          onChange={(e) => handleChange('amount', e.target.value)}
+                          disabled={isFinanciallyLocked}
+                          className="input-field"
+                          placeholder="Valor"
+                          required
+                      />
 
             <input
               type="date"
@@ -929,59 +969,63 @@ useEffect(() => {
               required
             />
 
-            <select
-              value={formData.category}
-              onChange={(e) => handleChange('category', e.target.value)}
-              className="input-field"
-            >
-              <option value="">Categoria</option>
-              {availableCategories.map((cat) => (
-                <option key={cat.value} value={cat.value}>
-                  {cat.label}
-                </option>
-              ))}
-            </select>
+                      <select
+                          value={formData.category}
+                          onChange={(e) => handleChange('category', e.target.value)}
+                          disabled={isFinanciallyLocked}
+                          className="input-field"
+                      >
+                          <option value="">Categoria</option>
+                          {availableCategories.map((cat) => (
+                              <option key={cat.value} value={cat.value}>
+                                  {cat.label}
+                              </option>
+                          ))}
+                      </select>
 
             {formData.type === 'receivable' ? (
-              <select
-                value={formData.channel}
-                onChange={(e) => handleChange('channel', e.target.value)}
-                className="input-field"
-              >
-                <option value="">Canal de venda</option>
-                {channels.map((channel) => (
-                  <option key={channel.value} value={channel.value}>
-                    {channel.label}
-                  </option>
-                ))}
-              </select>
+                          <select
+                              value={formData.channel}
+                              onChange={(e) => handleChange('channel', e.target.value)}
+                              disabled={isFinanciallyLocked}
+                              className="input-field"
+                          >
+                              <option value="">Canal de venda</option>
+                              {channels.map((channel) => (
+                                  <option key={channel.value} value={channel.value}>
+                                      {channel.label}
+                                  </option>
+                              ))}
+                          </select>
             ) : (
-              <select
-                value={formData.costCenter}
-                onChange={(e) => handleChange('costCenter', e.target.value)}
-                className="input-field"
-              >
-                <option value="">Centro de custo</option>
-                {costCenters.map((center) => (
-                  <option key={center.value} value={center.value}>
-                    {center.label}
-                  </option>
-                ))}
-              </select>
+                              <select
+                                  value={formData.costCenter}
+                                  onChange={(e) => handleChange('costCenter', e.target.value)}
+                                  disabled={isFinanciallyLocked}
+                                  className="input-field"
+                              >
+                                  <option value="">Centro de custo</option>
+                                  {costCenters.map((center) => (
+                                      <option key={center.value} value={center.value}>
+                                          {center.label}
+                                      </option>
+                                  ))}
+                              </select>
             )}
 
-            <select
-              value={formData.paymentMethod}
-              onChange={(e) => handleChange('paymentMethod', e.target.value)}
-              className="input-field"
-            >
-              <option value="">Forma de pagamento</option>
-              {paymentMethods.map((method) => (
-                <option key={method.value} value={method.value}>
-                  {method.label}
-                </option>
-              ))}
-            </select>
+                      <select
+                          value={formData.paymentMethod}
+                          onChange={(e) => handleChange('paymentMethod', e.target.value)}
+                          disabled={isFinanciallyLocked}
+                          className="input-field"
+                      >
+                          <option value="">Forma de pagamento</option>
+                          {paymentMethods.map((method) => (
+                              <option key={method.value} value={method.value}>
+                                  {method.label}
+                              </option>
+                          ))}
+                      </select>
 
             <textarea
               value={formData.notes}
@@ -1085,10 +1129,12 @@ useEffect(() => {
 
                     <td className="px-4 py-3 text-center">
                       <div className="flex justify-center gap-2">
-                        {(account.status === 'pending' || account.status === 'overdue') && (
-                          <button
-                            type="button"
-                            onClick={() => handleSettle(account)}
+                                {(account.status === 'pending' || account.status === 'overdue') &&
+                                    !account.entryGenerated &&
+                                    !account.generatedEntry && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSettle(account)}
                             className="p-1.5 text-green-600 hover:bg-green-50 rounded-lg"
                             title="Baixar"
                           >
@@ -1105,10 +1151,12 @@ useEffect(() => {
                           <Pencil className="w-4 h-4" />
                         </button>
 
-                        {(account.status === 'pending' || account.status === 'overdue') && (
-                          <button
-                            type="button"
-                            onClick={() => handleCancel(account)}
+                                {(account.status === 'pending' || account.status === 'overdue') &&
+                                    !account.entryGenerated &&
+                                    !account.generatedEntry && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleCancel(account)}
                             className="p-1.5 text-gray-600 hover:bg-gray-50 rounded-lg"
                             title="Cancelar"
                           >
@@ -1116,14 +1164,18 @@ useEffect(() => {
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(account)}
-                          className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
-                          title="Excluir"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                                {!['paid', 'received'].includes(account.status) &&
+                                    !account.entryGenerated &&
+                                    !account.generatedEntry && (
+                                        <button
+                                            type="button"
+                                            onClick={() => handleDelete(account)}
+                                            className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
+                                            title="Excluir"
+                                        >
+                                            <Trash2 className="w-4 h-4" />
+                                        </button>
+                                    )}
                       </div>
                     </td>
                   </tr>

@@ -399,46 +399,54 @@ const settleAccount = async (req, res) => {
             });
         }
 
-        const result = await Account.db.transaction(async (session) => {
+        let result;
+
+        await Account.db.transaction(async (session) => {
+            result = undefined;
             const account = await Account.findById(
                 req.params.id
             ).session(session);
 
             if (!account || account.deleted) {
-                return {
+                result = {
                     status: 404,
                     error: 'Conta não encontrada.',
                 };
+                return;
             }
 
             if (account.status === 'paid' || account.status === 'received') {
-                return {
+                result = {
                     status: 400,
                     error: 'Esta conta já foi baixada.',
                 };
+                return;
             }
 
             if (account.entryGenerated || account.generatedEntry) {
-                return {
+                result = {
                     status: 400,
                     error: 'Esta conta já gerou um lançamento financeiro.',
                 };
+                return;
             }
 
             if (!['pending', 'overdue'].includes(account.status)) {
-                return {
+                result = {
                     status: 400,
                     error: 'Somente contas pendentes ou vencidas podem ser baixadas.',
                 };
+                return;
             }
 
             const monthClosed = await dreService.isMonthClosed(paymentDate);
 
             if (monthClosed) {
-                return {
+                result = {
                     status: 400,
                     error: 'O mês da baixa está fechado. Não é possível gerar lançamento financeiro.',
                 };
+                return;
             }
 
             const entryType =
@@ -486,11 +494,15 @@ const settleAccount = async (req, res) => {
 
             await account.save({ session });
 
-            return {
+            result = {
                 account,
                 entry,
             };
         });
+
+        if (!result) {
+            throw new Error('Não foi possível confirmar o resultado da baixa financeira.');
+        }
 
         if (result.error) {
             return res.status(result.status).json({
@@ -499,6 +511,10 @@ const settleAccount = async (req, res) => {
         }
 
         const { account, entry } = result;
+
+        if (!account || !entry) {
+            throw new Error('Resultado da baixa financeira incompleto.');
+        }
 
         return res.json({
             message:

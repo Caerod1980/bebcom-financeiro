@@ -291,7 +291,7 @@ const AnnualDashboard = () => {
     );
 
     doc.text(
-      'Valor separado para futura composição de passivo/amortização no Balanço Patrimonial.',
+        'Total histórico de pagamentos relacionados a empréstimos. Não representa o saldo devedor.',
       14,
       finalY + 13,
       { maxWidth: 180 }
@@ -527,7 +527,7 @@ const AnnualDashboard = () => {
       icon: Package,
     },
     {
-      title: 'Empréstimos no Ano',
+      title: 'Empréstimos Pagos no Ano',
       value: formatCurrency(annual.emprestimos || 0),
       icon: FileText,
     },
@@ -954,8 +954,8 @@ const AnnualDashboard = () => {
               </h2>
 
               <p className="text-sm text-gray-600">
-          Empréstimos pagos no ano identificados pela categoria{' '}
-          <strong>Empréstimos</strong>:
+                  Pagamentos identificados nas categorias{' '}
+                  <strong>Empréstimos e Amortização de Empréstimos</strong>:
         </p>
 
         <p className="text-2xl font-bold text-gray-900 mt-3">
@@ -963,7 +963,7 @@ const AnnualDashboard = () => {
         </p>
 
         <p className="text-xs text-gray-500 mt-2">
-          Este valor ficará separado para futura composição do Balanço Patrimonial.
+                  Total histórico de pagamentos no exercício. Não representa o saldo devedor dos empréstimos.
         </p>
       </div>
     </div>

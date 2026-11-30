@@ -27,12 +27,22 @@ const monthlyClosingSchema = new mongoose.Schema({
   despesasOperacionais: { type: Number, default: 0 },
   resultadoOperacional: { type: Number, default: 0 },
   despesasFinanceiras: { type: Number, default: 0 },
-  outrasReceitas: { type: Number, default: 0 },
-  outrasDespesas: { type: Number, default: 0 },
-  lucroLiquido: { type: Number, default: 0 },
+    outrasReceitas: { type: Number, default: 0 },
+    outrasDespesas: { type: Number, default: 0 },
+    lucroLiquido: { type: Number, default: 0 },
 
-  // Snapshot completo congelado
-  snapshotDRE: {
+    // Movimentações financeiras fora do resultado econômico
+    movimentacoesFinanceiras: {
+        type: new mongoose.Schema({
+            entradas: { type: Number, required: true },
+            saidas: { type: Number, required: true },
+            saldo: { type: Number, required: true },
+        }, { _id: false }),
+        default: undefined,
+    },
+
+    // Snapshot completo congelado
+    snapshotDRE: {
     type: mongoose.Schema.Types.Mixed,
     default: {},
   },
@@ -86,17 +96,25 @@ const monthlyClosingSchema = new mongoose.Schema({
     default: 0,
   },
 
-  // Histórico técnico
-  versions: [{
-    calculatedAt: { type: Date, default: Date.now },
-    auditHash: String,
-    values: {
-      receitaBruta: Number,
-      receitaLiquida: Number,
-      lucroBruto: Number,
-      lucroLiquido: Number,
-    },
-  }],
+    // Histórico técnico
+    versions: [{
+        calculatedAt: { type: Date, default: Date.now },
+        auditHash: String,
+        values: {
+            receitaBruta: Number,
+            receitaLiquida: Number,
+            lucroBruto: Number,
+            lucroLiquido: Number,
+            movimentacoesFinanceiras: {
+                type: new mongoose.Schema({
+                    entradas: { type: Number, required: true },
+                    saidas: { type: Number, required: true },
+                    saldo: { type: Number, required: true },
+                }, { _id: false }),
+                default: undefined,
+            },
+        },
+    }],
 }, {
   timestamps: true,
 });

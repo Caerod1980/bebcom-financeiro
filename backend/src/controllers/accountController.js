@@ -1,6 +1,7 @@
 const Account = require('../models/Account');
 const Entry = require('../models/Entry');
 const dreService = require('../services/dreService');
+const { getCategoryDefinition } = require('../constants/categories');
 
 // Redeploy marker: cash-flow-projection-fix-2026-05-25
 
@@ -29,9 +30,27 @@ const normalizePayload = (data) => {
   return payload;
 };
 
+// Data civil da operação no horário de Brasília, representada em UTC
+const getBusinessTodayUTC = () => {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(new Date());
+
+    const getPart = (type) =>
+        Number(parts.find(part => part.type === type).value);
+
+    return new Date(Date.UTC(
+        getPart('year'),
+        getPart('month') - 1,
+        getPart('day')
+    ));
+};
+
 const updateOverdueStatus = async () => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+    const today = getBusinessTodayUTC();
 
   await Account.updateMany(
     {
@@ -49,7 +68,31 @@ const updateOverdueStatus = async () => {
 // @route   POST /api/accounts
 const createAccount = async (req, res) => {
   try {
-    const payload = normalizePayload(req.body);
+      const allowedFields = [
+          'type',
+          'description',
+          'person',
+          'amount',
+          'dueDate',
+          'category',
+          'channel',
+          'costCenter',
+          'paymentMethod',
+          'notes',
+      ];
+
+      const safeData = {};
+
+      for (const field of allowedFields) {
+          if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+              safeData[field] = req.body[field];
+          }
+      }
+
+      const payload = normalizePayload({
+          ...safeData,
+          status: 'pending',
+      });
 
     if (!payload.type || !['payable', 'receivable'].includes(payload.type)) {
       return res.status(400).json({
@@ -69,13 +112,25 @@ const createAccount = async (req, res) => {
       });
     }
 
-    if (!payload.dueDate) {
-      return res.status(400).json({
-        error: 'Data de vencimento é obrigatória.',
-      });
-    }
+      if (!payload.dueDate) {
+          return res.status(400).json({
+              error: 'Data de vencimento é obrigatória.',
+          });
+      }
 
-    const account = await Account.create({
+      const entryType =
+          payload.type === 'payable' ? 'expense' : 'income';
+
+      if (
+          payload.category &&
+          !getCategoryDefinition(entryType, payload.category)
+      ) {
+          return res.status(400).json({
+              error: 'Categoria inválida para o tipo de conta.',
+          });
+      }
+
+      const account = await Account.create({
       ...payload,
       createdBy: req.user._id,
     });
@@ -137,8 +192,8 @@ const getAccounts = async (req, res) => {
       }
 
       if (endDate) {
-        const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
+          const end = new Date(endDate);
+          end.setUTCHours(23, 59, 59, 999);
         query.dueDate.$lte = end;
       }
     }
@@ -189,17 +244,123 @@ const updateAccount = async (req, res) => {
       return res.status(404).json({ error: 'Conta não encontrada.' });
     }
 
-    const {
-      createdBy,
-      deleted,
-      deletedAt,
-      _id,
-      ...safeData
-    } = req.body;
+      const allowedFields = [
+          'type',
+          'description',
+          'person',
+          'amount',
+          'dueDate',
+          'category',
+          'channel',
+          'costCenter',
+          'paymentMethod',
+          'notes',
+          'status',
+      ];
 
-    const payload = normalizePayload(safeData);
+      const safeData = {};
 
-    const updated = await Account.findByIdAndUpdate(
+      for (const field of allowedFields) {
+          if (Object.prototype.hasOwnProperty.call(req.body, field)) {
+              safeData[field] = req.body[field];
+          }
+      }
+
+      const payload = normalizePayload({
+          ...safeData,
+          type: safeData.type === undefined ? account.type : safeData.type,
+          amount: safeData.amount === undefined ? account.amount : safeData.amount,
+          status: safeData.status === undefined ? account.status : safeData.status,
+      });
+
+      if (safeData.amount !== undefined && payload.amount <= 0) {
+          return res.status(400).json({
+              error: 'Valor deve ser maior que zero.',
+          });
+      }
+
+      if (
+          safeData.status !== undefined &&
+          !['pending', 'paid', 'received', 'cancelled', 'overdue'].includes(safeData.status)
+      ) {
+          return res.status(400).json({
+              error: 'Status inválido para a conta.',
+          });
+      }
+
+      if (
+        safeData.status !== undefined &&
+        safeData.status !== account.status &&
+        ['paid', 'received'].includes(safeData.status)
+    ) {
+        return res.status(400).json({
+            error: 'Utilize a função de baixa para liquidar esta conta.',
+        });
+    }
+
+      if (
+          safeData.status !== undefined &&
+          safeData.status !== account.status &&
+          (
+              ['paid', 'received'].includes(account.status) ||
+              account.entryGenerated ||
+              account.generatedEntry
+          )
+      ) {
+          return res.status(400).json({
+              error: 'Não é possível alterar o status de uma conta com baixa financeira registrada.',
+          });
+      }
+
+      const effectiveType =
+          safeData.type === undefined ? account.type : safeData.type;
+
+      const effectiveCategory =
+          safeData.category === undefined ? account.category : safeData.category;
+
+      const classificationChanged =
+          effectiveType !== account.type ||
+          effectiveCategory !== account.category;
+
+      const amountChanged =
+          safeData.amount !== undefined &&
+          payload.amount !== Number(account.amount);
+
+      const operationalFieldsChanged =
+          ['channel', 'costCenter', 'paymentMethod'].some(
+              field =>
+                  payload[field] !== undefined &&
+                  payload[field] !== (account[field] ?? '')
+          );
+
+      if (
+          (
+              ['paid', 'received'].includes(account.status) ||
+              account.entryGenerated ||
+              account.generatedEntry
+          ) &&
+          (classificationChanged || amountChanged || operationalFieldsChanged)
+      ) {
+          return res.status(400).json({
+              error: 'Não é possível alterar os dados financeiros de uma conta com baixa financeira registrada.',
+          });
+      }
+
+      if (classificationChanged) {
+          const entryType =
+              effectiveType === 'payable' ? 'expense' : 'income';
+
+          if (
+              effectiveCategory &&
+              !getCategoryDefinition(entryType, effectiveCategory)
+          ) {
+              return res.status(400).json({
+                  error: 'Categoria inválida para o tipo de conta.',
+              });
+          }
+      }
+
+      const updated = await Account.findByIdAndUpdate(
       req.params.id,
       payload,
       { new: true, runValidators: true }
@@ -213,122 +374,147 @@ const updateAccount = async (req, res) => {
 };
 
 const getDreGroupByCategory = (category, type) => {
-  const expenseMap = {
-    compras_mercadorias: 'cmv',
-    funcionarios: 'despesas_operacionais',
-    motoboy: 'despesas_operacionais',
-    aluguel: 'despesas_operacionais',
-    energia: 'despesas_operacionais',
-    agua: 'despesas_operacionais',
-    internet: 'despesas_operacionais',
-    sistema: 'despesas_operacionais',
-    contador: 'despesas_operacionais',
-    marketing: 'despesas_operacionais',
-    taxas_cartao: 'despesas_financeiras',
-    taxas_mercado_pago: 'despesas_financeiras',
-    taxas_ifood: 'despesas_financeiras',
-    emprestimos: 'despesas_financeiras',
-    impostos: 'deducoes',
-    manutencao: 'despesas_operacionais',
-    embalagens: 'despesas_operacionais',
-    outras_despesas: 'outras_despesas',
-  };
+    const categoryDefinition = getCategoryDefinition(type, category);
 
-  const incomeMap = {
-    vendas_loja_fisica: 'receita_bruta',
-    vendas_delivery: 'receita_bruta',
-    vendas_ifood: 'receita_bruta',
-    vendas_lounge: 'receita_bruta',
-    eventos: 'receita_bruta',
-    outras_receitas: 'outras_receitas',
-  };
+    if (categoryDefinition) {
+        return categoryDefinition.dreGroup;
+    }
 
-  if (type === 'expense') {
-    return expenseMap[category] || 'outras_despesas';
-  }
-
-  return incomeMap[category] || 'receita_bruta';
+    return type === 'expense'
+        ? 'outras_despesas'
+        : 'outras_receitas';
 };
 
 // @desc    Mark account as paid/received and generate financial entry
 // @route   PUT /api/accounts/:id/settle
 const settleAccount = async (req, res) => {
-  try {
-    const account = await Account.findById(req.params.id);
+    try {
+        const paymentDate = req.body.paymentDate
+            ? new Date(req.body.paymentDate)
+            : getBusinessTodayUTC();
 
-    if (!account || account.deleted) {
-      return res.status(404).json({ error: 'Conta não encontrada.' });
+        if (Number.isNaN(paymentDate.getTime())) {
+            return res.status(400).json({
+                error: 'Data de pagamento inválida.',
+            });
+        }
+
+        const result = await Account.db.transaction(async (session) => {
+            const account = await Account.findById(
+                req.params.id
+            ).session(session);
+
+            if (!account || account.deleted) {
+                return {
+                    status: 404,
+                    error: 'Conta não encontrada.',
+                };
+            }
+
+            if (account.status === 'paid' || account.status === 'received') {
+                return {
+                    status: 400,
+                    error: 'Esta conta já foi baixada.',
+                };
+            }
+
+            if (account.entryGenerated || account.generatedEntry) {
+                return {
+                    status: 400,
+                    error: 'Esta conta já gerou um lançamento financeiro.',
+                };
+            }
+
+            if (!['pending', 'overdue'].includes(account.status)) {
+                return {
+                    status: 400,
+                    error: 'Somente contas pendentes ou vencidas podem ser baixadas.',
+                };
+            }
+
+            const monthClosed = await dreService.isMonthClosed(paymentDate);
+
+            if (monthClosed) {
+                return {
+                    status: 400,
+                    error: 'O mês da baixa está fechado. Não é possível gerar lançamento financeiro.',
+                };
+            }
+
+            const entryType =
+                account.type === 'payable' ? 'expense' : 'income';
+
+            const entryCategory =
+                account.category ||
+                (entryType === 'expense'
+                    ? 'outras_despesas'
+                    : 'outras_receitas');
+
+            const entryPayload = {
+                type: entryType,
+                date: paymentDate,
+                description: account.description,
+                amount: Math.abs(Number(account.amount || 0)),
+                category: entryCategory,
+                channel: entryType === 'income'
+                    ? account.channel || 'outros'
+                    : '',
+                costCenter: entryType === 'expense'
+                    ? account.costCenter || 'outros'
+                    : '',
+                paymentMethod: account.paymentMethod || 'outros',
+                dreGroup: getDreGroupByCategory(
+                    entryCategory,
+                    entryType
+                ),
+                notes: account.notes
+                    ? `Gerado automaticamente a partir de Conta: ${account.notes}`
+                    : 'Gerado automaticamente a partir de Contas a Pagar/Receber',
+                createdBy: req.user._id,
+            };
+
+            const entry = new Entry(entryPayload);
+
+            await entry.save({ session });
+
+            account.status =
+                account.type === 'payable' ? 'paid' : 'received';
+
+            account.paymentDate = paymentDate;
+            account.generatedEntry = entry._id;
+            account.entryGenerated = true;
+
+            await account.save({ session });
+
+            return {
+                account,
+                entry,
+            };
+        });
+
+        if (result.error) {
+            return res.status(result.status).json({
+                error: result.error,
+            });
+        }
+
+        const { account, entry } = result;
+
+        return res.json({
+            message:
+                account.type === 'payable'
+                    ? 'Conta marcada como paga e lançamento gerado com sucesso.'
+                    : 'Conta marcada como recebida e lançamento gerado com sucesso.',
+            account,
+            entry,
+        });
+
+    } catch (error) {
+        console.error('Erro ao baixar conta:', error);
+        return res.status(500).json({
+            error: error.message,
+        });
     }
-
-    if (account.status === 'paid' || account.status === 'received') {
-      return res.status(400).json({
-        error: 'Esta conta já foi baixada.',
-      });
-    }
-
-    if (account.entryGenerated || account.generatedEntry) {
-      return res.status(400).json({
-        error: 'Esta conta já gerou um lançamento financeiro.',
-      });
-    }
-
-    const paymentDate = req.body.paymentDate
-      ? new Date(req.body.paymentDate)
-      : new Date();
-
-    const monthClosed = await dreService.isMonthClosed(paymentDate);
-
-    if (monthClosed) {
-      return res.status(400).json({
-        error:
-          'O mês da baixa está fechado. Não é possível gerar lançamento financeiro.',
-      });
-    }
-
-    const entryType = account.type === 'payable' ? 'expense' : 'income';
-
-    const entryPayload = {
-      type: entryType,
-      date: paymentDate,
-      description: account.description,
-      amount: Math.abs(Number(account.amount || 0)),
-      category:
-        account.category ||
-        (entryType === 'expense' ? 'outras_despesas' : 'outras_receitas'),
-      channel: entryType === 'income' ? account.channel || 'outros' : '',
-      costCenter: entryType === 'expense' ? account.costCenter || 'outros' : '',
-      paymentMethod: account.paymentMethod || 'outros',
-      dreGroup: getDreGroupByCategory(
-        account.category,
-        entryType
-      ),
-      notes: account.notes
-        ? `Gerado automaticamente a partir de Conta: ${account.notes}`
-        : 'Gerado automaticamente a partir de Contas a Pagar/Receber',
-      createdBy: req.user._id,
-    };
-
-    const entry = await Entry.create(entryPayload);
-
-    account.status = account.type === 'payable' ? 'paid' : 'received';
-    account.paymentDate = paymentDate;
-    account.generatedEntry = entry._id;
-    account.entryGenerated = true;
-
-    await account.save();
-
-    res.json({
-      message:
-        account.type === 'payable'
-          ? 'Conta marcada como paga e lançamento gerado com sucesso.'
-          : 'Conta marcada como recebida e lançamento gerado com sucesso.',
-      account,
-      entry,
-    });
-  } catch (error) {
-    console.error('Erro ao baixar conta:', error);
-    res.status(500).json({ error: error.message });
-  }
 };
 
 // @desc    Cancel account
@@ -341,7 +527,17 @@ const cancelAccount = async (req, res) => {
       return res.status(404).json({ error: 'Conta não encontrada.' });
     }
 
-    account.status = 'cancelled';
+      if (
+          ['paid', 'received'].includes(account.status) ||
+          account.entryGenerated ||
+          account.generatedEntry
+      ) {
+          return res.status(400).json({
+              error: 'Não é possível cancelar uma conta com baixa financeira registrada.',
+          });
+      }
+
+      account.status = 'cancelled';
     await account.save();
 
     res.json({
@@ -364,8 +560,18 @@ const deleteAccount = async (req, res) => {
       return res.status(404).json({ error: 'Conta não encontrada.' });
     }
 
-    account.deleted = true;
-    account.deletedAt = Date.now();
+      if (
+          ['paid', 'received'].includes(account.status) ||
+          account.entryGenerated ||
+          account.generatedEntry
+      ) {
+          return res.status(400).json({
+              error: 'Não é possível excluir uma conta com baixa financeira registrada.',
+          });
+      }
+
+      account.deleted = true;
+      account.deletedAt = Date.now();
 
     await account.save();
 
@@ -437,11 +643,12 @@ const buildSummary = async () => {
 };
 
 const getMonthPeriod = (month, year) => {
-  const selectedMonth = parseInt(month) || new Date().getMonth() + 1;
-  const selectedYear = parseInt(year) || new Date().getFullYear();
+    const today = getBusinessTodayUTC();
+    const selectedMonth = parseInt(month) || today.getUTCMonth() + 1;
+    const selectedYear = parseInt(year) || today.getUTCFullYear();
 
-  const start = new Date(selectedYear, selectedMonth - 1, 1);
-  const end = new Date(selectedYear, selectedMonth, 0, 23, 59, 59, 999);
+    const start = new Date(Date.UTC(selectedYear, selectedMonth - 1, 1));
+    const end = new Date(Date.UTC(selectedYear, selectedMonth, 0, 23, 59, 59, 999));
 
   return { selectedMonth, selectedYear, start, end };
 };
@@ -449,25 +656,25 @@ const getMonthPeriod = (month, year) => {
 const buildCashFlowProjection = async (month, year) => {
   const { selectedMonth, selectedYear, start, end } = getMonthPeriod(month, year);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+    const today = getBusinessTodayUTC();
 
-  const isCurrentMonth =
-    selectedMonth === today.getMonth() + 1 &&
-    selectedYear === today.getFullYear();
+    const isCurrentMonth =
+        selectedMonth === today.getUTCMonth() + 1 &&
+        selectedYear === today.getUTCFullYear();
 
-  const referenceDay = isCurrentMonth
-    ? today.getDate()
-    : new Date(selectedYear, selectedMonth, 0).getDate();
+    const referenceDay = isCurrentMonth
+        ? today.getUTCDate()
+        : new Date(Date.UTC(selectedYear, selectedMonth, 0)).getUTCDate();
 
-  const incomeEntries = await Entry.find({
-    deleted: { $ne: true },
-    type: 'income',
-    date: {
-      $gte: start,
-      $lte: end,
-    },
-  });
+    const incomeEntries = await Entry.find({
+        deleted: { $ne: true },
+        type: 'income',
+        category: { $ne: 'emprestimos_recebidos' },
+        date: {
+            $gte: start,
+            $lte: end,
+        },
+    });
 
   let totalIncomeMonth = 0;
 
@@ -506,13 +713,13 @@ const buildCashFlowProjection = async (month, year) => {
   const projection = [];
 
   for (const period of periods) {
-    const startDate = new Date(baseDate);
-startDate.setDate(startDate.getDate() + period.startOffset);
-startDate.setHours(0, 0, 0, 0);
+      const startDate = new Date(baseDate);
+      startDate.setUTCDate(startDate.getUTCDate() + period.startOffset);
+      startDate.setUTCHours(0, 0, 0, 0);
 
-const endDate = new Date(baseDate);
-endDate.setDate(endDate.getDate() + period.endOffset);
-endDate.setHours(23, 59, 59, 999);
+      const endDate = new Date(baseDate);
+      endDate.setUTCDate(endDate.getUTCDate() + period.endOffset);
+      endDate.setUTCHours(23, 59, 59, 999);
 
 const limitedEndDate = endDate;
 

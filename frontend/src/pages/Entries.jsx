@@ -30,6 +30,7 @@ const Entries = () => {
       'vendas_ifood',
       'vendas_lounge',
       'eventos',
+      'emprestimos_recebidos',
       'outras_receitas',
     ],
     expense: [
@@ -48,6 +49,7 @@ const Entries = () => {
   'taxas_mercado_pago',
   'taxas_ifood',
   'emprestimos',
+  'amortizacao_emprestimos',
   'juros',
   'impostos',
   'manutencao',
@@ -181,8 +183,8 @@ const Entries = () => {
       vendas_ifood: 'Venda iFood',
       vendas_lounge: 'Venda Lounge',
       eventos: 'Eventos',
+      emprestimos_recebidos: 'Empréstimos Recebidos',
       outras_receitas: 'Outras Receitas',
-
       compras_mercadorias: 'Compras',
       funcionarios: 'Funcionários',
       perdas: 'Perdas',
@@ -198,6 +200,7 @@ const Entries = () => {
       taxas_mercado_pago: 'Taxas Mercado Pago',
       taxas_ifood: 'Taxas iFood',
       emprestimos: 'Empréstimos',
+      amortizacao_emprestimos: 'Amortização de Empréstimos',
       juros: 'Juros',
       impostos: 'Impostos',
       manutencao: 'Manutenção',

@@ -57,6 +57,7 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
       { value: 'vendas_ifood', label: 'Venda iFood', dreGroup: 'receita_bruta' },
       { value: 'vendas_lounge', label: 'Venda Lounge', dreGroup: 'receita_bruta' },
       { value: 'eventos', label: 'Eventos', dreGroup: 'receita_bruta' },
+      { value: 'emprestimos_recebidos', label: 'Empréstimos Recebidos', dreGroup: 'movimentacoes_financeiras' },
       { value: 'outras_receitas', label: 'Outras Receitas', dreGroup: 'outras_receitas' },
     ],
     expense: [
@@ -75,6 +76,7 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
       { value: 'taxas_mercado_pago', label: 'Taxas Mercado Pago', dreGroup: 'despesas_financeiras' },
       { value: 'taxas_ifood', label: 'Taxas iFood', dreGroup: 'despesas_financeiras' },
       { value: 'emprestimos', label: 'Empréstimos', dreGroup: 'despesas_financeiras' },
+      { value: 'amortizacao_emprestimos', label: 'Amortização de Empréstimos', dreGroup: 'movimentacoes_financeiras' },
       { value: 'juros', label: 'Juros', dreGroup: 'despesas_financeiras' },
       { value: 'impostos', label: 'Impostos', dreGroup: 'deducoes' },
       { value: 'manutencao', label: 'Manutenção', dreGroup: 'despesas_operacionais' },

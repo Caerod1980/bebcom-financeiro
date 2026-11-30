@@ -87,19 +87,20 @@ paymentMethod: {
   default: '',
 },
 
-  dreGroup: {
-    type: String,
-    enum: [
-      'receita_bruta',
-      'deducoes',
-      'cmv',
-      'despesas_operacionais',
-      'despesas_financeiras',
-      'outras_receitas',
-      'outras_despesas',
-    ],
-    required: true,
-  },
+    dreGroup: {
+        type: String,
+        enum: [
+            'receita_bruta',
+            'deducoes',
+            'cmv',
+            'despesas_operacionais',
+            'despesas_financeiras',
+            'outras_receitas',
+            'outras_despesas',
+            'movimentacoes_financeiras',
+        ],
+        required: true,
+    },
 
   notes: {
     type: String,

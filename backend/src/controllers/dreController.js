@@ -128,11 +128,11 @@ const getDashboard = async (req, res) => {
         const dre = await dreService.calculateDRE(validation.month, validation.year);
 
     // EVOLUÇÃO DA RECEITA — Faturamento bruto semanal real
-    const daysInMonth = new Date(
-      validation.year,
-      validation.month,
-      0
-    ).getDate();
+      const daysInMonth = new Date(Date.UTC(
+          validation.year,
+          validation.month,
+          0
+      )).getUTCDate();
 
     const weeklyRevenue = Array.from(
       { length: Math.ceil(daysInMonth / 7) },
@@ -145,7 +145,7 @@ const getDashboard = async (req, res) => {
     (dre.details?.receitaBrutaItems || []).forEach((entry) => {
       const entryDate = new Date(entry.date);
 
-      const day = entryDate.getDate();
+        const day = entryDate.getUTCDate();
       const weekIndex = Math.floor((day - 1) / 7);
 
       if (weeklyRevenue[weekIndex]) {
@@ -165,12 +165,12 @@ const dailyRevenue = Array.from(
 
 (dre.details?.receitaBrutaItems || []).forEach((entry) => {
   const entryDate = new Date(entry.date);
-  const day = entryDate.getDate();
+    const day = entryDate.getUTCDate();
 
   if (
     !Number.isNaN(entryDate.getTime()) &&
-    entryDate.getMonth() + 1 === validation.month &&
-    entryDate.getFullYear() === validation.year &&
+      entryDate.getUTCMonth() + 1 === validation.month &&
+      entryDate.getUTCFullYear() === validation.year &&
     dailyRevenue[day - 1]
   ) {
     dailyRevenue[day - 1].total +=
@@ -189,7 +189,14 @@ const dailyRevenue = Array.from(
     const prevDre = await dreService.calculateDRE(prevMonth, prevYear);
     
     // Get top expense categories
-    const topExpenses = await dreService.getTopExpenseCategories(validation.month, validation.year);
+      const {
+          ranking: topExpenses,
+          origemDados: origemTopExpenses,
+      } = await dreService.getTopExpenseCategories(
+          validation.month,
+          validation.year,
+          true
+      );
     
     // ⭐ CALCULAR VARIAÇÕES COM SEGURANÇA (sem divisão por zero)
     const revenueVariation = calculateVariation(dre.receitaLiquida, prevDre.receitaLiquida);
@@ -216,6 +223,7 @@ const expensesVariation =
         current: dre,
         previous: prevDre,
         topExpenses,
+        origemTopExpenses,
         weeklyRevenue,
         dailyRevenue,
         averageTicket,

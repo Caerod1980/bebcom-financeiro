@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   BarChart,
   Bar,
@@ -31,9 +31,12 @@ import { formatCurrency } from '../utils/formatCurrency';
 const AnnualDashboard = () => {
   const currentYear = new Date().getFullYear();
 
-  const [year, setYear] = useState(currentYear);
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState(null);
+    const [year, setYear] = useState(currentYear);
+    const [loading, setLoading] = useState(true);
+    const [data, setData] = useState(null);
+    const [annualLoadedYear, setAnnualLoadedYear] = useState(null);
+
+    const annualRequestIdRef = useRef(0);
 
   const monthsNames = [
     'Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun',
@@ -44,18 +47,31 @@ const AnnualDashboard = () => {
     loadAnnual();
   }, [year]);
 
-  const loadAnnual = async () => {
-    try {
-      setLoading(true);
-      const response = await dreService.getYearSummary(year);
-      setData(response.data);
-    } catch (error) {
-      toast.error('Erro ao carregar dashboard anual');
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const loadAnnual = async () => {
+        const requestId = ++annualRequestIdRef.current;
+
+        try {
+            setLoading(true);
+
+            const response = await dreService.getYearSummary(year);
+
+            if (requestId !== annualRequestIdRef.current) return;
+
+            setData(response.data);
+            setAnnualLoadedYear(year);
+        } catch (error) {
+            if (requestId !== annualRequestIdRef.current) return;
+
+            setData(null);
+            setAnnualLoadedYear(null);
+            toast.error('Erro ao carregar dashboard anual');
+            console.error(error);
+        } finally {
+            if (requestId === annualRequestIdRef.current) {
+                setLoading(false);
+            }
+        }
+    };
 
   const formatPercent = (value) => `${value || '0.00'}%`;
 
@@ -102,19 +118,68 @@ const AnnualDashboard = () => {
     return labels[center] || center || 'Não informado';
   };
 
-  if (loading || !data) {
-    return (
-      <div className="p-6">
-        <p className="text-gray-600">Carregando dashboard anual...</p>
-      </div>
-    );
-  }
+    const possuiDadosExercicioAtual =
+        Boolean(data) &&
+        annualLoadedYear === year;
 
-  const annual = data.annualDRE || {};
-  const percentuais = data.percentuais || {};
-  const months = data.months || [];
+    if (loading || (data && !possuiDadosExercicioAtual)) {
+        return (
+            <div className="p-6">
+                <p className="text-gray-600">Carregando dashboard anual...</p>
+            </div>
+        );
+    }
 
-  const monthsWithEntries = months.filter((m) => m.hasEntries);
+    if (!possuiDadosExercicioAtual) {
+        return (
+            <div className="p-6">
+                <p className="text-gray-500">
+                    Não foi possível carregar o dashboard anual.
+                </p>
+
+                <button
+                    type="button"
+                    onClick={loadAnnual}
+                    className="mt-4 px-4 py-2 bg-blue-700 text-white rounded-lg hover:bg-blue-800 text-sm"
+                >
+                    Tentar novamente
+                </button>
+            </div>
+        );
+    }
+
+    const annual = data.annualDRE || {};
+    const percentuais = data.percentuais || {};
+    const months = data.months || [];
+
+    const movimentacoesFinanceirasAnuais = annual.movimentacoesFinanceiras;
+
+    const possuiMovimentacoesFinanceirasAnuais =
+        Number.isFinite(movimentacoesFinanceirasAnuais?.entradas) &&
+        Number.isFinite(movimentacoesFinanceirasAnuais?.saidas) &&
+        Number.isFinite(movimentacoesFinanceirasAnuais?.saldo) &&
+        movimentacoesFinanceirasAnuais.entradas >= 0 &&
+        movimentacoesFinanceirasAnuais.saidas >= 0 &&
+        Math.round(movimentacoesFinanceirasAnuais.entradas * 100) -
+        Math.round(movimentacoesFinanceirasAnuais.saidas * 100) ===
+        Math.round(movimentacoesFinanceirasAnuais.saldo * 100);
+
+    const coberturaMovimentacoesFinanceiras =
+        data.patrimonialPreview?.coberturaMovimentacoesFinanceiras;
+
+    const mesesComDados = coberturaMovimentacoesFinanceiras?.mesesComDados;
+    const mesesSemDados = coberturaMovimentacoesFinanceiras?.mesesSemDados;
+
+    const possuiCoberturaFinanceiraValida =
+        Array.isArray(mesesComDados) &&
+        Array.isArray(mesesSemDados) &&
+        mesesComDados.length + mesesSemDados.length === 12 &&
+        [...mesesComDados, ...mesesSemDados].every(
+            (mes) => Number.isInteger(mes) && mes >= 1 && mes <= 12
+        ) &&
+        new Set([...mesesComDados, ...mesesSemDados]).size === 12;
+
+    const monthsWithEntries = months.filter((m) => m.hasEntries);
 
   const bestMonth = monthsWithEntries.length
     ? [...monthsWithEntries].sort((a, b) => b.lucroLiquido - a.lucroLiquido)[0]
@@ -254,7 +319,182 @@ const AnnualDashboard = () => {
       105,
       287,
       { align: 'center' }
-    );
+      );
+
+      doc.addPage();
+
+      doc.setTextColor(0);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(18);
+      doc.text('Bebidas & Companhia', 105, 18, {
+          align: 'center'
+      });
+
+      doc.setFontSize(13);
+      doc.text('Movimentações Financeiras Anuais', 105, 27, {
+          align: 'center'
+      });
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+      doc.text(`Exercício: ${year}`, 105, 34, {
+          align: 'center'
+      });
+
+      doc.text(`Data de emissão: ${emittedAt}`, 105, 40, {
+          align: 'center'
+      });
+
+      doc.setFontSize(9);
+      doc.text(
+          'Demonstrativo complementar, apresentado separadamente do resultado da DRE.',
+          14,
+          50,
+          { maxWidth: 182 }
+      );
+
+      let financeiroY = 65;
+
+      if (
+          possuiMovimentacoesFinanceirasAnuais &&
+          possuiCoberturaFinanceiraValida &&
+          mesesComDados.length > 0
+      ) {
+          autoTable(doc, {
+              startY: financeiroY,
+              head: [['Descrição', 'Valor']],
+              body: [
+                  [
+                      'Entradas Financeiras',
+                      formatCurrency(movimentacoesFinanceirasAnuais.entradas)
+                  ],
+                  [
+                      'Saídas Financeiras',
+                      formatCurrency(movimentacoesFinanceirasAnuais.saidas)
+                  ],
+                  [
+                      'Saldo das Movimentações',
+                      formatCurrency(movimentacoesFinanceirasAnuais.saldo)
+                  ]
+              ],
+              theme: 'grid',
+              headStyles: {
+                  fillColor: [31, 41, 55],
+                  textColor: 255,
+                  fontStyle: 'bold'
+              },
+              styles: {
+                  fontSize: 10,
+                  cellPadding: 3
+              },
+              columnStyles: {
+                  1: { halign: 'right' }
+              },
+              didParseCell: (cellData) => {
+                  if (
+                      cellData.row.raw?.[0] ===
+                      'Saldo das Movimentações'
+                  ) {
+                      cellData.cell.styles.fontStyle = 'bold';
+                      cellData.cell.styles.fillColor = [245, 245, 245];
+                  }
+              }
+          });
+
+          financeiroY = doc.lastAutoTable.finalY + 12;
+      } else {
+          doc.text(
+              'Dados de movimentações financeiras indisponíveis ou inconsistentes.',
+              14,
+              financeiroY,
+              { maxWidth: 182 }
+          );
+
+          financeiroY += 15;
+      }
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(11);
+      doc.text(
+          'Cobertura Financeira do Exercício',
+          14,
+          financeiroY
+      );
+
+      financeiroY += 8;
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+
+      if (possuiCoberturaFinanceiraValida) {
+          const statusCobertura =
+              mesesComDados.length === 12
+                  ? 'Cobertura completa'
+                  : mesesComDados.length === 0
+                      ? 'Sem cobertura'
+                      : 'Cobertura parcial';
+
+          doc.text(
+              `${mesesComDados.length} de 12 meses - ${statusCobertura}`,
+              14,
+              financeiroY
+          );
+
+          financeiroY += 8;
+
+          const linhasCobertura = doc.splitTextToSize(
+              `Meses com dados: ${[...mesesComDados]
+                  .sort((a, b) => a - b)
+                  .map((mes) => monthsNames[mes - 1])
+                  .join(', ') || 'Nenhum'
+              }`,
+              182
+          );
+
+          doc.text(linhasCobertura, 14, financeiroY);
+          financeiroY += linhasCobertura.length * 5 + 3;
+
+          const linhasSemDados = doc.splitTextToSize(
+              `Meses sem dados: ${[...mesesSemDados]
+                  .sort((a, b) => a - b)
+                  .map((mes) => monthsNames[mes - 1])
+                  .join(', ') || 'Nenhum'
+              }`,
+              182
+          );
+
+          doc.text(linhasSemDados, 14, financeiroY);
+          financeiroY += linhasSemDados.length * 5 + 5;
+
+          if (
+              mesesComDados.length > 0 &&
+              mesesComDados.length < 12
+          ) {
+              doc.setFontSize(9);
+              doc.text(
+                  'A cobertura do exercício é parcial. Os valores financeiros, quando disponíveis, correspondem aos meses com dados.',
+                  14,
+                  financeiroY,
+                  { maxWidth: 182 }
+              );
+          }
+      } else {
+          doc.text(
+              'Cobertura financeira mensal indisponível ou inconsistente.',
+              14,
+              financeiroY,
+              { maxWidth: 182 }
+          );
+      }
+
+      doc.setFontSize(8);
+      doc.setTextColor(120);
+      doc.text(
+          'Documento gerado pelo Bebcom Financeiro - Demonstrativo Financeiro Complementar',
+          105,
+          287,
+          { align: 'center' }
+      );
 
     doc.save(`DRE_Anual_Oficial_Bebidas_e_Companhia_${year}.pdf`);
     toast.success('PDF anual oficial gerado com sucesso!');
@@ -576,12 +816,144 @@ const AnnualDashboard = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-2xl shadow-sm border p-5">
+            <div className="bg-white rounded-2xl shadow-sm border p-5 mb-6">
         <h2 className="text-lg font-semibold mb-2">
-          Prévia Patrimonial
+          Movimentações Financeiras Anuais
         </h2>
 
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-gray-600 mb-4">
+          Movimentações apresentadas separadamente do resultado da DRE.
+        </p>
+
+        {possuiMovimentacoesFinanceirasAnuais &&
+        possuiCoberturaFinanceiraValida &&
+        mesesComDados.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="bg-green-50 rounded-xl p-4">
+              <p className="text-sm text-gray-600">
+                Entradas Financeiras
+              </p>
+
+              <p className="text-xl font-bold text-green-700 mt-2">
+                {formatCurrency(movimentacoesFinanceirasAnuais.entradas)}
+              </p>
+            </div>
+
+            <div className="bg-red-50 rounded-xl p-4">
+              <p className="text-sm text-gray-600">
+                Saídas Financeiras
+              </p>
+
+              <p className="text-xl font-bold text-red-700 mt-2">
+                {formatCurrency(movimentacoesFinanceirasAnuais.saidas)}
+              </p>
+            </div>
+
+            <div className="bg-gray-50 rounded-xl p-4">
+              <p className="text-sm text-gray-600">
+                Saldo das Movimentações
+              </p>
+
+              <p className={`text-xl font-bold mt-2 ${
+                movimentacoesFinanceirasAnuais.saldo < 0
+                  ? 'text-red-700'
+                  : 'text-green-700'
+              }`}>
+                {formatCurrency(movimentacoesFinanceirasAnuais.saldo)}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="text-sm text-gray-500">
+            Dados de movimentações financeiras indisponíveis
+            ou inconsistentes para o exercício selecionado.
+          </p>
+              )}
+
+              {possuiCoberturaFinanceiraValida ? (
+                  <div className="mt-5 pt-4 border-t border-gray-200">
+                      <h3 className="text-sm font-semibold text-gray-900 mb-3">
+                          Cobertura financeira do exercício
+                      </h3>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <p className="text-lg font-bold text-gray-900">
+                              {mesesComDados.length} de 12 meses
+                          </p>
+
+                          <span className={`text-sm font-medium ${mesesComDados.length === 12
+                                  ? 'text-green-700'
+                                  : mesesComDados.length === 0
+                                      ? 'text-gray-500'
+                                      : 'text-amber-700'
+                              }`}>
+                              {mesesComDados.length === 12
+                                  ? 'Cobertura completa'
+                                  : mesesComDados.length === 0
+                                      ? 'Sem cobertura'
+                                      : 'Cobertura parcial'}
+                          </span>
+                      </div>
+
+                      <div className="w-full bg-gray-200 rounded-full h-2 mb-4">
+                          <div
+                              className={`h-2 rounded-full ${mesesComDados.length === 12
+                                      ? 'bg-green-600'
+                                      : 'bg-amber-500'
+                                  }`}
+                              style={{
+                                  width: `${(mesesComDados.length / 12) * 100}%`
+                              }}
+                          />
+                      </div>
+
+                      <div className="grid grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 gap-2">
+                          {monthsNames.map((mes, index) => (
+                              <div
+                                  key={index}
+                                  className={`rounded-lg py-2 text-center text-xs font-medium ${mesesComDados.includes(index + 1)
+                                          ? 'bg-green-100 text-green-700'
+                                          : 'bg-gray-100 text-gray-500'
+                                      }`}
+                              >
+                                  {mes}
+                              </div>
+                          ))}
+                      </div>
+
+                      {mesesSemDados.length > 0 && (
+                          <p className="text-xs text-gray-500 mt-3">
+                              Meses sem dados: {
+                                  [...mesesSemDados]
+                                      .sort((a, b) => a - b)
+                                      .map((mes) => monthsNames[mes - 1])
+                                      .join(', ')
+                              }.
+                          </p>
+                      )}
+
+                      {mesesComDados.length > 0 &&
+                          mesesComDados.length < 12 && (
+                              <p className="text-xs text-amber-700 mt-2">
+                                  A cobertura do exercício é parcial.
+                                  Os valores financeiros, quando disponíveis,
+                                  correspondem aos meses com dados.
+                              </p>
+                          )}
+                  </div>
+              ) : (
+                  <p className="text-xs text-gray-500 mt-4">
+                      Cobertura financeira mensal indisponível ou inconsistente.
+                  </p>
+              )}
+          </div>
+
+          <div className="bg-white rounded-2xl shadow-sm border p-5">
+              <h2 className="text-lg font-semibold mb-2">
+                  Prévia Patrimonial
+              </h2>
+
+              <p className="text-sm text-gray-600">
           Empréstimos pagos no ano identificados pela categoria{' '}
           <strong>Empréstimos</strong>:
         </p>

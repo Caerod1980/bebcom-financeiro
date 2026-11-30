@@ -1,5 +1,6 @@
 const Entry = require('../models/Entry');
 const dreService = require('../services/dreService');
+const { getCategoryDefinition } = require('../constants/categories');
 
 const normalizeEntryPayload = (data) => {
   const payload = { ...data };
@@ -27,9 +28,18 @@ const createEntry = async (req, res) => {
       });
     }
 
-    const payload = normalizeEntryPayload(req.body);
+      const payload = normalizeEntryPayload(req.body);
 
-    const entry = await Entry.create({
+      const categoryDefinition = getCategoryDefinition(
+          payload.type,
+          payload.category
+      );
+
+      if (categoryDefinition) {
+          payload.dreGroup = categoryDefinition.dreGroup;
+      }
+
+      const entry = await Entry.create({
       ...payload,
       createdBy: req.user._id,
     });
@@ -66,7 +76,7 @@ const getEntries = async (req, res) => {
 
       if (endDate) {
         const end = new Date(endDate);
-        end.setHours(23, 59, 59, 999);
+        end.setUTCHours(23, 59, 59, 999);
         query.date.$lte = end;
       }
     }
@@ -137,10 +147,65 @@ const updateEntry = async (req, res) => {
       }
     }
 
-    const { createdBy, deleted, deletedAt, _id, ...rawSafeData } = req.body;
-    const safeData = normalizeEntryPayload(rawSafeData);
+      const { createdBy, deleted, deletedAt, _id, ...rawSafeData } = req.body;
 
-    const updated = await Entry.findByIdAndUpdate(
+      const safeData = normalizeEntryPayload({
+          ...rawSafeData,
+          type: rawSafeData.type ?? entry.type,
+          category: rawSafeData.category ?? entry.category,
+      });
+
+      const effectiveType = safeData.type;
+      const effectiveCategory = safeData.category;
+
+      const effectiveChannel =
+          safeData.channel === undefined
+              ? entry.channel
+              : safeData.channel;
+
+      const effectiveCostCenter =
+          safeData.costCenter === undefined
+              ? entry.costCenter
+              : safeData.costCenter;
+
+      if (effectiveType === 'income' && !effectiveChannel) {
+          return res.status(400).json({
+              error: 'Canal de venda é obrigatório para entradas.',
+          });
+      }
+
+      if (effectiveType === 'expense' && !effectiveCostCenter) {
+          return res.status(400).json({
+              error: 'Centro de custo é obrigatório para saídas.',
+          });
+      }
+
+      const classificationChanged =
+          effectiveType !== entry.type ||
+          effectiveCategory !== entry.category;
+
+      if (classificationChanged) {
+          const categoryDefinition = getCategoryDefinition(
+              effectiveType,
+              effectiveCategory
+          );
+
+          if (!categoryDefinition) {
+              return res.status(400).json({
+                  error: 'Categoria inválida para o tipo de lançamento.',
+              });
+          }
+
+          safeData.dreGroup = categoryDefinition.dreGroup;
+      } else {
+          safeData.dreGroup = entry.dreGroup;
+      }
+
+      safeData.categoryNormalized = String(effectiveCategory || '')
+          .toLowerCase()
+          .trim();
+
+      const updated = await Entry.findByIdAndUpdate(
       req.params.id,
       safeData,
       { new: true, runValidators: true }

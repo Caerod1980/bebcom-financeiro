@@ -65,7 +65,50 @@ const accountSchema = new mongoose.Schema({
   paymentMethod: {
     type: String,
     default: '',
-  },
+    },
+
+    creditCard: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CreditCard',
+        default: null,
+    },
+    
+    invoiceCycle: {
+        type: String,
+        default: null,
+        trim: true,
+        match: /^[1-9]\d{3}-(0[1-9]|1[0-2])$/,
+    },
+
+    invoiceItems: [
+        {
+            sourceEntry: {
+                type: mongoose.Schema.Types.ObjectId,
+                ref: 'Entry',
+                required: true,
+            },
+
+            installmentNumber: {
+                type: Number,
+                required: true,
+                min: 1,
+                validate: Number.isInteger,
+            },
+
+            totalInstallments: {
+                type: Number,
+                required: true,
+                min: 1,
+                validate: Number.isInteger,
+            },
+
+            amount: {
+                type: Number,
+                required: true,
+                min: 0.01,
+            },
+        },
+    ],
 
   notes: {
     type: String,
@@ -106,5 +149,20 @@ entryGenerated: {
 accountSchema.index({ type: 1, status: 1 });
 accountSchema.index({ dueDate: 1 });
 accountSchema.index({ deleted: 1 });
+
+
+
+accountSchema.index(
+    { creditCard: 1, invoiceCycle: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            creditCard: { $type: 'objectId' },
+            invoiceCycle: { $type: 'string' },
+            type: 'payable',
+            deleted: false,
+        },
+    }
+);
 
 module.exports = mongoose.model('Account', accountSchema);

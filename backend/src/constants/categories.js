@@ -25,6 +25,7 @@ const EXPENSE_CATEGORIES = {
   TAXAS_IFOOD: { value: 'taxas_ifood', dreGroup: 'despesas_financeiras', label: 'Taxas iFood' },
   EMPRESTIMOS: { value: 'emprestimos', dreGroup: 'despesas_financeiras', label: 'Empréstimos' },
   AMORTIZACAO_EMPRESTIMOS: { value: 'amortizacao_emprestimos', dreGroup: 'movimentacoes_financeiras', label: 'Amortização de Empréstimos' },
+  PAGAMENTO_FATURA_CARTAO: { value: 'pagamento_fatura_cartao', dreGroup: 'movimentacoes_financeiras', label: 'Pagamento de Fatura de Cartão' },
   JUROS: { value: 'juros', dreGroup: 'despesas_financeiras', label: 'Juros' },
   IMPOSTOS: { value: 'impostos', dreGroup: 'deducoes', label: 'Impostos' },
   MANUTENCAO: { value: 'manutencao', dreGroup: 'despesas_operacionais', label: 'Manutenção' },

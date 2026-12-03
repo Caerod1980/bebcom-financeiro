@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { creditCardService } from '../services/api';
 
 const getTodayInputDate = () => {
   const now = new Date();
@@ -49,6 +50,103 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
   };
 
   const [formData, setFormData] = useState(normalizeInitialData(initialData));
+
+  const [creditCards, setCreditCards] = useState([]);
+  const [creditCardsLoading, setCreditCardsLoading] = useState(false);
+  const [creditCardsError, setCreditCardsError] = useState(null);
+
+  const [selectedCreditCard, setSelectedCreditCard] = useState('');
+  const [totalInstallments, setTotalInstallments] = useState('1');
+  const [manualFirstDueDate, setManualFirstDueDate] = useState('');
+
+  const [creditCardValidationError, setCreditCardValidationError] = useState(null);
+
+  const submissionLockRef = useRef(false);
+
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+
+
+
+
+  const isCreditCardExpense =
+        !initialData &&
+        formData.type === 'expense' &&
+        formData.paymentMethod === 'credito';
+    const selectedCardForPurchase = creditCards.find(
+        (card) =>
+            card._id === selectedCreditCard &&
+            card.active === true
+    );
+
+    const requiresManualFirstDueDate = Boolean(
+        isCreditCardExpense &&
+        selectedCardForPurchase &&
+        selectedCardForPurchase.closingDay >= 28 &&
+        selectedCardForPurchase.dueDay >
+        selectedCardForPurchase.closingDay
+    );
+
+    useEffect(() => {
+
+        if (!isCreditCardExpense) {
+            setCreditCards([]);
+            setCreditCardsLoading(false);
+            setCreditCardsError(null);
+
+            setSelectedCreditCard('');
+            setTotalInstallments('1');
+            setManualFirstDueDate('');
+
+            setCreditCardValidationError(null);
+
+            return;
+        }
+
+        let cancelled = false;
+
+        const loadCreditCards = async () => {
+            try {
+                setCreditCardsLoading(true);
+                setCreditCardsError(null);
+                setCreditCards([]);
+
+                const response = await creditCardService.getAll();
+
+                if (!Array.isArray(response.data)) {
+                    throw new Error('Resposta inválida ao consultar cartões.');
+                }
+
+                const activeCards = response.data.filter(
+                    (card) => card?.active === true
+                );
+
+                if (!cancelled) {
+                    setCreditCards(activeCards);
+                }
+            } catch (error) {
+                if (!cancelled) {
+                    console.error('Erro ao consultar cartões de crédito:', error);
+
+                    setCreditCards([]);
+                    setCreditCardsError(
+                        error.response?.data?.error ||
+                        'Não foi possível consultar os cartões de crédito.'
+                    );
+                }
+            } finally {
+                if (!cancelled) {
+                    setCreditCardsLoading(false);
+                }
+            }
+        };
+
+        loadCreditCards();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isCreditCardExpense]);
 
   const categories = {
     income: [
@@ -123,7 +221,25 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
   ];
 
   const handleChange = (e) => {
-    const { name, value } = e.target;
+      const { name, value } = e.target;
+
+      if (
+          name === 'date' &&
+          isCreditCardExpense &&
+          value !== formData.date
+      ) {
+          setManualFirstDueDate('');
+          setCreditCardValidationError(null);
+      }
+
+
+      if (
+          name === 'amount' &&
+          isCreditCardExpense &&
+          value !== formData.amount
+      ) {
+          setCreditCardValidationError(null);
+      }
 
     if (name === 'type') {
       setFormData({
@@ -156,8 +272,126 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
     });
   };
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+
+    const validateCreditCardPurchase = () => {
+        if (creditCardsLoading) {
+            return 'Aguarde a conclusão da consulta dos cartões de crédito.';
+        }
+
+        if (creditCardsError) {
+            return 'Não foi possível consultar os cartões de crédito.';
+        }
+
+        if (creditCards.length === 0) {
+            return 'Nenhum cartão de crédito ativo está disponível.';
+        }
+
+        if (
+            !selectedCreditCard ||
+            !/^[a-fA-F0-9]{24}$/.test(selectedCreditCard)
+        ) {
+            return 'Selecione um cartão de crédito válido.';
+        }
+
+        const selectedCard = creditCards.find(
+            (card) =>
+                card._id === selectedCreditCard &&
+                card.active === true
+        );
+
+        if (!selectedCard) {
+            return 'O cartão selecionado não está disponível para novas compras.';
+        }
+
+        const installments = Number(totalInstallments);
+
+        if (
+            !Number.isInteger(installments) ||
+            installments < 1 ||
+            installments > 120
+        ) {
+            return 'Informe uma quantidade de parcelas entre 1 e 120.';
+        }
+
+        const purchaseAmount = Number(formData.amount);
+        const purchaseAmountInCents = Math.round(purchaseAmount * 100);
+
+        if (
+            !Number.isFinite(purchaseAmount) ||
+            purchaseAmount <= 0 ||
+            !Number.isSafeInteger(purchaseAmountInCents) ||
+            purchaseAmountInCents < 1 ||
+            Math.abs(purchaseAmount * 100 - purchaseAmountInCents) > 1e-8
+        ) {
+            return 'Informe um valor válido para a compra, com até duas casas decimais.';
+        }
+
+        if (purchaseAmountInCents < installments) {
+            return 'O valor de cada parcela deve ser de pelo menos R$ 0,01.';
+        }
+
+        const isValidCivilDate = (value) => {
+            if (
+                typeof value !== 'string' ||
+                !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)
+            ) {
+                return false;
+            }
+
+            const date = new Date(`${value}T00:00:00.000Z`);
+
+            return (
+                Number.isFinite(date.getTime()) &&
+                date.toISOString().slice(0, 10) === value
+            );
+        };
+
+        if (!isValidCivilDate(formData.date)) {
+            return 'Informe uma data válida para a compra.';
+        }
+
+        if (manualFirstDueDate !== '') {
+            if (!isValidCivilDate(manualFirstDueDate)) {
+                return 'Informe uma data válida para o vencimento da primeira fatura.';
+            }
+
+            if (manualFirstDueDate < formData.date) {
+                return 'O vencimento da primeira fatura não pode ser anterior à data da compra.';
+            }
+        }
+
+        if (
+            manualFirstDueDate === '' &&
+            selectedCard.closingDay >= 28 &&
+            selectedCard.dueDay > selectedCard.closingDay
+        ) {
+            return 'A configuração de fechamento e vencimento deste cartão exige a confirmação manual do primeiro vencimento.';
+        }
+
+        return null;
+    };
+
+
+
+    const handleSubmit = async (e) => {
+
+        e.preventDefault();
+
+        if (submissionLockRef.current) {
+            return;
+        }
+
+
+      if (isCreditCardExpense) {
+          const validationError = validateCreditCardPurchase();
+
+          setCreditCardValidationError(validationError);
+
+          if (validationError) {
+              return;
+          }
+      }
+
 
     const payload = {
       ...formData,
@@ -166,7 +400,35 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
       costCenter: formData.type === 'expense' ? formData.costCenter : '',
     };
 
-    onSubmit(payload);
+      if (isCreditCardExpense) {
+          payload.creditCard = selectedCreditCard;
+          payload.totalInstallments = Number(totalInstallments);
+          payload.manualFirstDueDate = manualFirstDueDate || null;
+      }
+
+        submissionLockRef.current = true;
+        setIsSubmitting(true);
+
+
+
+        try {
+            await onSubmit(payload);
+        } catch (error) {
+            console.error('Erro ao salvar lançamento:', error);
+
+            const errorMessage =
+                error.response?.data?.error ||
+                'Não foi possível salvar o lançamento.';
+
+            if (isCreditCardExpense) {
+                setCreditCardValidationError(errorMessage);
+            } else {
+                alert(errorMessage);
+            }
+        } finally {
+            submissionLockRef.current = false;
+            setIsSubmitting(false);
+        }
   };
 
   return (
@@ -177,16 +439,21 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
             {initialData ? 'Editar Lançamento' : 'Novo Lançamento'}
           </h2>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-gray-400 hover:text-gray-600"
-          >
-            <X className="w-6 h-6" />
-          </button>
+
+                  <button
+                      type="button"
+                      onClick={onClose}
+                      className="text-gray-400 hover:text-gray-600"
+                      disabled={isSubmitting}
+                  >
+                      <X className="w-6 h-6" />
+                  </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+              <form onSubmit={handleSubmit} className="p-5 sm:p-6 space-y-4">
+
+                  <fieldset disabled={isSubmitting} className="space-y-4 min-w-0">
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -352,6 +619,183 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
             </div>
           </div>
 
+                  {isCreditCardExpense && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 space-y-4">
+                          <div>
+                              <h3 className="text-sm font-semibold text-amber-900">
+                                  Compra com cartão de crédito
+                              </h3>
+
+                              <p className="mt-1 text-xs text-amber-700">
+                                  Informe o cartão e as condições de parcelamento da compra.
+                              </p>
+                          </div>
+
+                          <div>
+                              <label className="block text-sm font-medium text-amber-900 mb-1">
+                                  Cartão de crédito *
+                              </label>
+
+                              <select
+                                  name="creditCard"
+                                  value={selectedCreditCard}
+
+                                  onChange={(e) => {
+                                      setSelectedCreditCard(e.target.value);
+                                      setManualFirstDueDate('');
+                                      setCreditCardValidationError(null);
+                                  }}
+                                  className="input-field"
+                                  disabled={
+                                      creditCardsLoading ||
+                                      Boolean(creditCardsError) ||
+                                      creditCards.length === 0
+                                  }
+                                  required
+                              >
+                                  <option value="">Selecione o cartão...</option>
+
+                                  {creditCards.map((card) => (
+                                      <option key={card._id} value={card._id}>
+                                          {card.name} — {card.institution}
+                                      </option>
+                                  ))}
+                              </select>
+
+                              {creditCardsLoading && (
+                                  <p className="mt-2 text-xs text-amber-700">
+                                      Consultando cartões de crédito...
+                                  </p>
+                              )}
+
+                              {!creditCardsLoading && creditCardsError && (
+                                  <p
+                                      role="alert"
+                                      className="mt-2 text-xs text-red-600"
+                                  >
+                                      {creditCardsError}
+                                  </p>
+                              )}
+
+                              {!creditCardsLoading &&
+                                  !creditCardsError &&
+                                  creditCards.length === 0 && (
+                                      <p className="mt-2 text-xs text-amber-700">
+                                          Nenhum cartão ativo disponível.
+                                          Cadastre ou ative um cartão no
+                                          gerenciador de cartões, na página de Contas.
+                                      </p>
+                                  )}
+                          </div>
+
+                          <div>
+                              <label className="block text-sm font-medium text-amber-900 mb-1">
+                                  Quantidade de parcelas *
+                              </label>
+
+                              <input
+                                  type="number"
+                                  name="totalInstallments"
+                                  min="1"
+                                  max="120"
+                                  step="1"
+                                  value={totalInstallments}
+
+                                  onChange={(e) => {
+                                      setTotalInstallments(e.target.value);
+                                      setCreditCardValidationError(null);
+                                  }}
+                                  className="input-field"
+                                  disabled={
+                                      creditCardsLoading ||
+                                      Boolean(creditCardsError) ||
+                                      !selectedCreditCard
+                                  }
+                                  required
+                              />
+
+                              <p className="mt-1 text-xs text-amber-700">
+                                  Informe 1 para compras no crédito à vista.
+                              </p>
+                          </div>
+                          <div>
+
+                              <label className="block text-sm font-medium text-amber-900 mb-1">
+                                  Vencimento da primeira fatura
+                                  {requiresManualFirstDueDate ? ' *' : ' (opcional)'}
+                              </label>
+
+                              <input
+                                  type="date"
+                                  name="manualFirstDueDate"
+                                  value={manualFirstDueDate}
+
+                                  onChange={(e) => {
+                                      setManualFirstDueDate(e.target.value);
+                                      setCreditCardValidationError(null);
+                                  }}
+                                  min={formData.date}
+                                  className="input-field"
+                                  disabled={
+                                      creditCardsLoading ||
+                                      Boolean(creditCardsError) ||
+                                      !selectedCreditCard
+                                  }
+
+                                  required={requiresManualFirstDueDate}
+                              />
+
+
+                              <p className="mt-1 text-xs text-amber-700">
+                                  {requiresManualFirstDueDate
+                                      ? 'A configuração deste cartão exige que você informe o vencimento real da primeira fatura.'
+                                      : 'Deixe em branco para utilizar o cálculo automático conforme as regras do cartão, quando disponível.'}
+                              </p>
+                          </div>
+
+                          <div className="rounded-lg border border-amber-200 bg-white p-3 space-y-2">
+                              <p className="text-xs font-semibold text-amber-900">
+                                  Tratamento financeiro da compra
+                              </p>
+
+                              <p className="text-xs text-gray-700">
+                                  <strong>Competência:</strong> o valor integral da
+                                  compra será registrado no mês da aquisição,
+                                  conforme sua categoria.
+                              </p>
+
+                              <p className="text-xs text-gray-700">
+                                  <strong>Fluxo de caixa:</strong> a saída financeira
+                                  será registrada somente no pagamento das faturas.
+                              </p>
+
+                              <p className="text-xs text-gray-700">
+                                  <strong>Contas a pagar:</strong> as parcelas serão
+                                  vinculadas automaticamente às respectivas faturas
+                                  do cartão.
+                              </p>
+
+                              <p className="text-xs font-medium text-amber-800">
+                                  O pagamento da fatura não duplicará a despesa na DRE.
+                              </p>
+                          </div>
+
+                          {creditCardValidationError && (
+                              <div
+                                  role="alert"
+                                  className="rounded-lg border border-red-200 bg-red-50 p-3"
+                              >
+                                  <p className="text-sm font-semibold text-red-800">
+                                      Não foi possível salvar a compra
+                                  </p>
+
+                                  <p className="mt-1 text-xs text-red-700">
+                                      {creditCardValidationError}
+                                  </p>
+                              </div>
+                          )}
+                      </div>
+                  )}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Observação
@@ -366,15 +810,30 @@ const EntryForm = ({ onSubmit, onClose, initialData = null }) => {
               placeholder="Informações adicionais..."
             />
           </div>
+          </fieldset>
 
           <div className="flex flex-col sm:flex-row gap-3 pt-4">
-            <button type="submit" className="btn-primary flex-1">
-              Salvar Lançamento
-            </button>
 
-            <button type="button" onClick={onClose} className="btn-secondary">
-              Cancelar
-            </button>
+                      <button
+                          type="submit"
+                          className="btn-primary flex-1"
+                          disabled={isSubmitting}
+                      >
+
+                          {isSubmitting ? 'Salvando...' : 'Salvar Lançamento'}
+
+                      </button>
+
+
+                      <button
+                          type="button"
+                          onClick={onClose}
+                          className="btn-secondary"
+                          disabled={isSubmitting}
+                      >
+                          Cancelar
+                      </button>
+
           </div>
         </form>
       </div>

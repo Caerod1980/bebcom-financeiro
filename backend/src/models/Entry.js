@@ -85,7 +85,23 @@ paymentMethod: {
     '',
   ],
   default: '',
-},
+    },
+
+    affectsCashFlow: {
+        type: Boolean,
+        default: true,
+    },
+
+    creditCard: {
+        type: mongoose.Schema.Types.ObjectId,
+        ref: 'CreditCard',
+        default: null,
+    },
+
+    creditCardInvoicesGenerated: {
+        type: Boolean,
+        default: false,
+    },
 
     dreGroup: {
         type: String,

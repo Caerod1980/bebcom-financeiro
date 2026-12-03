@@ -225,13 +225,52 @@ getRealizedCashFlow: (month, year) =>
     return api.put(`/accounts/${id}`, safeData);
   },
 
-  settle: (id, paymentDate) =>
-    api.put(`/accounts/${id}/settle`, { paymentDate }),
+
+    settle: (id, paymentDate, paymentMethod = null) => {
+        const payload = {
+            paymentDate,
+        };
+
+        if (paymentMethod !== null) {
+            payload.paymentMethod = paymentMethod;
+        }
+
+        return api.put(`/accounts/${id}/settle`, payload);
+    },
+
 
   cancel: (id) => api.put(`/accounts/${id}/cancel`),
 
   delete: (id) => api.delete(`/accounts/${id}`),
 };
+
+
+// ============================================
+// CREDIT CARD SERVICES
+// ============================================
+export const creditCardService = {
+    create: (data) =>
+        api.post('/credit-cards', data),
+
+    getAll: () =>
+        api.get('/credit-cards'),
+
+    update: (id, data) =>
+        api.put(`/credit-cards/${id}`, data),
+
+    updateStatus: (id, active) =>
+        api.put(`/credit-cards/${id}/status`, { active }),
+
+    getSummary: (id) =>
+        api.get(`/credit-cards/${id}/summary`),
+
+    getInvoices: (id) =>
+        api.get(`/credit-cards/${id}/invoices`),
+
+    getInvoiceDetails: (id, invoiceId) =>
+        api.get(`/credit-cards/${id}/invoices/${invoiceId}`),
+};
+
 
 // ============================================
 // INVENTORY SERVICES

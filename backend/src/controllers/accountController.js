@@ -1,6 +1,7 @@
 const Account = require('../models/Account');
 const Entry = require('../models/Entry');
 const dreService = require('../services/dreService');
+const creditCardService = require('../services/creditCardService');
 const { getCategoryDefinition } = require('../constants/categories');
 
 // Redeploy marker: cash-flow-projection-fix-2026-05-25
@@ -130,6 +131,13 @@ const createAccount = async (req, res) => {
           });
       }
 
+
+      if (payload.category === 'pagamento_fatura_cartao') {
+          return res.status(400).json({
+              error: 'As faturas de cartão de crédito são geradas automaticamente pelo módulo de cartões e não podem ser cadastradas manualmente.',
+          });
+      }
+
       const account = await Account.create({
       ...payload,
       createdBy: req.user._id,
@@ -242,7 +250,21 @@ const updateAccount = async (req, res) => {
 
     if (!account || account.deleted) {
       return res.status(404).json({ error: 'Conta não encontrada.' });
-    }
+      }
+
+      if (
+          account.category === 'pagamento_fatura_cartao' ||
+          account.creditCard ||
+          account.invoiceCycle ||
+          (
+              Array.isArray(account.invoiceItems) &&
+              account.invoiceItems.length > 0
+          )
+      ) {
+          return res.status(400).json({
+              error: 'Esta fatura possui controle financeiro vinculado ao módulo de cartões e não pode ser editada diretamente.',
+          });
+      }
 
       const allowedFields = [
           'type',
@@ -317,6 +339,13 @@ const updateAccount = async (req, res) => {
 
       const effectiveCategory =
           safeData.category === undefined ? account.category : safeData.category;
+
+
+      if (effectiveCategory === 'pagamento_fatura_cartao') {
+          return res.status(400).json({
+              error: 'Não é permitido converter uma conta convencional em uma fatura de cartão de crédito pela edição.',
+          });
+      }
 
       const classificationChanged =
           effectiveType !== account.type ||
@@ -439,7 +468,172 @@ const settleAccount = async (req, res) => {
                 return;
             }
 
+
+            const isCreditCardInvoice = Boolean(
+                account.category === 'pagamento_fatura_cartao' ||
+                account.creditCard ||
+                account.invoiceCycle ||
+                (
+                    Array.isArray(account.invoiceItems) &&
+                    account.invoiceItems.length > 0
+                )
+            );
+
+
+            if (
+                isCreditCardInvoice &&
+                req.body.paymentDate !== undefined &&
+                (
+                    typeof req.body.paymentDate !== 'string' ||
+                    !/^[1-9]\d{3}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(req.body.paymentDate) ||
+                    paymentDate.toISOString().slice(0, 10) !== req.body.paymentDate
+                )
+            ) {
+                result = {
+                    status: 400,
+                    error: 'Informe uma data de pagamento existente no formato YYYY-MM-DD.',
+                };
+                return;
+            }
+
+
+            if (
+                isCreditCardInvoice &&
+                (
+                    paymentDate.getUTCHours() !== 0 ||
+                    paymentDate.getUTCMinutes() !== 0 ||
+                    paymentDate.getUTCSeconds() !== 0 ||
+                    paymentDate.getUTCMilliseconds() !== 0 ||
+                    paymentDate > getBusinessTodayUTC()
+                )
+            ) {
+                result = {
+                    status: 400,
+                    error: 'A data de pagamento da fatura deve ser uma data civil válida e não pode ser futura.',
+                };
+                return;
+            }
+
+
+            const invoicePaymentMethod = isCreditCardInvoice
+                ? req.body.paymentMethod
+                : null;
+
+            if (
+                isCreditCardInvoice &&
+                ![
+                    'dinheiro',
+                    'pix',
+                    'debito',
+                    'boleto',
+                    'mercado_pago',
+                    'outros',
+                ].includes(invoicePaymentMethod)
+            ) {
+                result = {
+                    status: 400,
+                    error: 'Informe uma forma válida de pagamento efetivo da fatura do cartão de crédito.',
+                };
+                return;
+            }
+
+
+            if (isCreditCardInvoice) {
+                if (
+                    account.type !== 'payable' ||
+                    account.category !== 'pagamento_fatura_cartao' ||
+                    !account.creditCard ||
+                    typeof account.invoiceCycle !== 'string' ||
+                    !/^[1-9]\d{3}-(0[1-9]|1[0-2])$/.test(account.invoiceCycle) ||
+                    !Array.isArray(account.invoiceItems) ||
+                    account.invoiceItems.length === 0 ||
+                    account.paymentDate
+                ) {
+                    result = {
+                        status: 409,
+                        error: 'A fatura apresenta inconsistências estruturais e não pode ser liquidada.',
+                    };
+                    return;
+                }
+
+                if (
+                    !(account.dueDate instanceof Date) ||
+                    Number.isNaN(account.dueDate.getTime()) ||
+                    account.dueDate.getUTCHours() !== 0 ||
+                    account.dueDate.getUTCMinutes() !== 0 ||
+                    account.dueDate.getUTCSeconds() !== 0 ||
+                    account.dueDate.getUTCMilliseconds() !== 0 ||
+                    account.dueDate.toISOString().slice(0, 7) !== account.invoiceCycle
+                ) {
+                    result = {
+                        status: 409,
+                        error: 'O vencimento da fatura é inválido ou não corresponde ao ciclo de faturamento registrado.',
+                    };
+                    return;
+                }
+
+
+                try {
+                    creditCardService.validateInvoiceItems(account);
+                } catch (error) {
+                    result = {
+                        status: 409,
+                        error: error.message,
+                    };
+                    return;
+                }
+
+
+                try {
+                    await creditCardService.validateInvoiceCreditCard(
+                        account.creditCard,
+                        session
+                    );
+                } catch (error) {
+                    if (
+                        error instanceof creditCardService.CreditCardBusinessError &&
+                        error.statusCode === 409
+                    ) {
+                        result = {
+                            status: 409,
+                            error: error.message,
+                        };
+                        return;
+                    }
+
+
+                    throw error;
+                }
+
+
+                try {
+
+                    await creditCardService.validateInvoicePurchases(
+                        account,
+                        session,
+                        paymentDate
+                    );
+
+                } catch (error) {
+                    if (
+                        error instanceof creditCardService.CreditCardBusinessError &&
+                        error.statusCode === 409
+                    ) {
+                        result = {
+                            status: 409,
+                            error: error.message,
+                        };
+                        return;
+                    }
+
+                    throw error;
+                }
+
+            }
+
+
             const monthClosed = await dreService.isMonthClosed(paymentDate);
+
 
             if (monthClosed) {
                 result = {
@@ -458,6 +652,22 @@ const settleAccount = async (req, res) => {
                     ? 'outras_despesas'
                     : 'outras_receitas');
 
+
+            if (
+                isCreditCardInvoice &&
+                getDreGroupByCategory(
+                    entryCategory,
+                    entryType
+                ) !== 'movimentacoes_financeiras'
+            ) {
+                result = {
+                    status: 409,
+                    error: 'A classificação econômica da fatura está incorreta. O pagamento deve pertencer ao grupo de movimentações financeiras.',
+                };
+                return;
+            }
+
+
             const entryPayload = {
                 type: entryType,
                 date: paymentDate,
@@ -470,11 +680,24 @@ const settleAccount = async (req, res) => {
                 costCenter: entryType === 'expense'
                     ? account.costCenter || 'outros'
                     : '',
-                paymentMethod: account.paymentMethod || 'outros',
+
+
+                paymentMethod: isCreditCardInvoice
+                    ? invoicePaymentMethod
+                    : account.paymentMethod || 'outros',
+
+
+                affectsCashFlow: true,
+
+                creditCard: isCreditCardInvoice
+                    ? account.creditCard
+                    : null,
+
                 dreGroup: getDreGroupByCategory(
                     entryCategory,
                     entryType
                 ),
+
                 notes: account.notes
                     ? `Gerado automaticamente a partir de Conta: ${account.notes}`
                     : 'Gerado automaticamente a partir de Contas a Pagar/Receber',
@@ -488,11 +711,17 @@ const settleAccount = async (req, res) => {
             account.status =
                 account.type === 'payable' ? 'paid' : 'received';
 
+
             account.paymentDate = paymentDate;
             account.generatedEntry = entry._id;
             account.entryGenerated = true;
 
+            if (isCreditCardInvoice) {
+                account.paymentMethod = invoicePaymentMethod;
+            }
+
             await account.save({ session });
+
 
             result = {
                 account,
@@ -541,7 +770,21 @@ const cancelAccount = async (req, res) => {
 
     if (!account || account.deleted) {
       return res.status(404).json({ error: 'Conta não encontrada.' });
-    }
+      }
+
+      if (
+          account.category === 'pagamento_fatura_cartao' ||
+          account.creditCard ||
+          account.invoiceCycle ||
+          (
+              Array.isArray(account.invoiceItems) &&
+              account.invoiceItems.length > 0
+          )
+      ) {
+          return res.status(400).json({
+              error: 'Esta fatura possui controle financeiro vinculado ao módulo de cartões e não pode ser cancelada diretamente.',
+          });
+      }
 
       if (
           ['paid', 'received'].includes(account.status) ||
@@ -574,7 +817,21 @@ const deleteAccount = async (req, res) => {
 
     if (!account || account.deleted) {
       return res.status(404).json({ error: 'Conta não encontrada.' });
-    }
+      }
+
+      if (
+          account.category === 'pagamento_fatura_cartao' ||
+          account.creditCard ||
+          account.invoiceCycle ||
+          (
+              Array.isArray(account.invoiceItems) &&
+              account.invoiceItems.length > 0
+          )
+      ) {
+          return res.status(400).json({
+              error: 'Esta fatura possui controle financeiro vinculado ao módulo de cartões e não pode ser excluída diretamente.',
+          });
+      }
 
       if (
           ['paid', 'received'].includes(account.status) ||
@@ -742,6 +999,7 @@ const limitedEndDate = endDate;
     const expenseEntries = await Entry.find({
       deleted: { $ne: true },
       type: 'expense',
+      affectsCashFlow: { $ne: false },
       date: {
       $gte: startDate,
       $lte: limitedEndDate,
@@ -828,6 +1086,7 @@ const buildRealizedCashFlow = async (month, year) => {
 
   const entries = await Entry.find({
     deleted: { $ne: true },
+    affectsCashFlow: { $ne: false },
     date: {
       $gte: start,
       $lte: end,

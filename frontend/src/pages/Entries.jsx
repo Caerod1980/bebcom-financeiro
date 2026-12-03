@@ -50,6 +50,7 @@ const Entries = () => {
   'taxas_ifood',
   'emprestimos',
   'amortizacao_emprestimos',
+  'pagamento_fatura_cartao',
   'juros',
   'impostos',
   'manutencao',
@@ -124,8 +125,20 @@ const Entries = () => {
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm('Tem certeza que deseja excluir este lançamento?')) return;
+    const handleDelete = async (id) => {
+        const entry = entries.find((item) => item._id === id);
+
+        if (!entry) {
+            toast.error('Lançamento não encontrado.');
+            return;
+        }
+
+        if (isProtectedEntry(entry)) {
+            toast.error('Este lançamento está vinculado ao controle financeiro de cartões e não pode ser excluído diretamente.');
+            return;
+        }
+
+        if (!confirm('Tem certeza que deseja excluir este lançamento?')) return;
 
     try {
       await entryService.delete(id);
@@ -136,10 +149,15 @@ const Entries = () => {
     }
   };
 
-  const handleEdit = (entry) => {
-    setSelectedEntry(entry);
-    setShowEditModal(true);
-  };
+    const handleEdit = (entry) => {
+        if (isProtectedEntry(entry)) {
+            toast.error('Este lançamento está vinculado ao controle financeiro de cartões e não pode ser editado diretamente.');
+            return;
+        }
+
+        setSelectedEntry(entry);
+        setShowEditModal(true);
+    };
 
   const handleUpdate = async (data) => {
     try {
@@ -148,9 +166,9 @@ const Entries = () => {
       setShowEditModal(false);
       setSelectedEntry(null);
       loadEntries();
-    } catch (error) {
-      toast.error(error.response?.data?.error || 'Erro ao atualizar lançamento');
-    }
+      } catch (error) {
+          throw error;
+      }
   };
 
   const clearFilters = () => {
@@ -201,6 +219,7 @@ const Entries = () => {
       taxas_ifood: 'Taxas iFood',
       emprestimos: 'Empréstimos',
       amortizacao_emprestimos: 'Amortização de Empréstimos',
+      pagamento_fatura_cartao: 'Pagamento de Fatura de Cartão',
       juros: 'Juros',
       impostos: 'Impostos',
       manutencao: 'Manutenção',
@@ -268,9 +287,18 @@ const Entries = () => {
     return labels[method] || method || '-';
   };
 
-  const availableCategories = filters.type
-    ? categories[filters.type]
-    : [...categories.income, ...categories.expense];
+    const isProtectedEntry = (entry) => {
+        return Boolean(
+            entry.category === 'pagamento_fatura_cartao' ||
+            entry.creditCardInvoicesGenerated === true ||
+            entry.creditCard ||
+            entry.affectsCashFlow === false
+        );
+    };
+
+    const availableCategories = filters.type
+        ? categories[filters.type]
+        : [...categories.income, ...categories.expense];
 
   return (
     <div className="p-3 sm:p-4 md:py-6 md:pr-6 md:pl-4 lg:pl-6">
@@ -526,13 +554,23 @@ const Entries = () => {
 
                     <td className="px-3 sm:px-4 md:px-6 py-2 sm:py-3 md:py-4 text-xs sm:text-sm">
                       <div>
-                        <p className="font-medium text-gray-900 truncate max-w-[150px] sm:max-w-[200px] md:max-w-none">
-                          {entry.description}
-                        </p>
+                                <p className="font-medium text-gray-900 truncate max-w-[150px] sm:max-w-[200px] md:max-w-none">
+                                    {entry.description}
+                                </p>
 
-                        <p className="text-xs text-gray-400 md:hidden mt-1">
-                          {getCategoryLabel(entry.category)}
-                        </p>
+                                {entry.category === 'pagamento_fatura_cartao' ? (
+                                    <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-medium bg-emerald-50 text-emerald-700">
+                                        Pagamento de fatura • Caixa
+                                    </span>
+                                ) : entry.affectsCashFlow === false ? (
+                                    <span className="inline-block mt-1 px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700">
+                                        Competência • Sem impacto no caixa
+                                    </span>
+                                ) : null}
+
+                                <p className="text-xs text-gray-400 md:hidden mt-1">
+                                    {getCategoryLabel(entry.category)}
+                                </p>
 
                         <p className="text-xs text-gray-400 lg:hidden mt-1">
                           {getOriginOrCenterLabel(entry)}
@@ -565,21 +603,35 @@ const Entries = () => {
 
                     <td className="px-3 sm:px-4 md:px-6 py-2 sm:py-3 md:py-4 text-center">
                       <div className="flex justify-center gap-1 sm:gap-2">
-                        <button
-                          onClick={() => handleEdit(entry)}
-                          className="p-1.5 sm:p-1 text-blue-600 hover:text-blue-800 hover:bg-blue-50 rounded-lg transition"
-                          aria-label="Editar"
-                        >
-                          <Pencil className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                        </button>
+                                <button
+                                    onClick={() => handleEdit(entry)}
+                                    disabled={isProtectedEntry(entry)}
+                                    title={isProtectedEntry(entry)
+                                        ? 'Lançamento protegido pelo controle financeiro de cartões'
+                                        : 'Editar lançamento'}
+                                    className={`p-1.5 sm:p-1 rounded-lg transition ${isProtectedEntry(entry)
+                                            ? 'text-gray-300 cursor-not-allowed'
+                                            : 'text-blue-600 hover:text-blue-800 hover:bg-blue-50'
+                                        }`}
+                                    aria-label="Editar"
+                                >
+                                    <Pencil className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                </button>
 
-                        <button
-                          onClick={() => handleDelete(entry._id)}
-                          className="p-1.5 sm:p-1 text-red-600 hover:text-red-800 hover:bg-red-50 rounded-lg transition"
-                          aria-label="Excluir"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                        </button>
+                                <button
+                                    onClick={() => handleDelete(entry._id)}
+                                    disabled={isProtectedEntry(entry)}
+                                    title={isProtectedEntry(entry)
+                                        ? 'Lançamento protegido pelo controle financeiro de cartões'
+                                        : 'Excluir lançamento'}
+                                    className={`p-1.5 sm:p-1 rounded-lg transition ${isProtectedEntry(entry)
+                                            ? 'text-gray-300 cursor-not-allowed'
+                                            : 'text-red-600 hover:text-red-800 hover:bg-red-50'
+                                        }`}
+                                    aria-label="Excluir"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                                </button>
                       </div>
                     </td>
                   </tr>

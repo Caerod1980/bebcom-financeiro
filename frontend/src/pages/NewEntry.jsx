@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { Loader } from 'lucide-react';
 import Sidebar from '../components/Sidebar';
 import Header from '../components/Header';
 import EntryForm from '../components/EntryForm';
@@ -9,36 +8,17 @@ import { entryService } from '../services/api';
 
 const NewEntry = () => {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (data) => {
-    try {
-      setLoading(true);
-      await entryService.create(data);
-      toast.success('Lançamento salvo com sucesso!');
-      navigate('/entries');
-    } catch (error) {
-      toast.error(error.response?.data?.error || 'Erro ao salvar lançamento');
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const handleSubmit = async (data) => {
+        await entryService.create(data);
+        toast.success('Lançamento salvo com sucesso!');
+        navigate('/entries');
+    };
 
   const handleClose = () => {
     navigate('/entries');
   };
 
-  if (loading) {
-    return (
-      <div className="flex h-screen">
-        <Sidebar />
-        <div className="flex-1 flex items-center justify-center">
-          <Loader className="w-12 h-12 animate-spin text-amber-500" />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex h-screen bg-gray-50">

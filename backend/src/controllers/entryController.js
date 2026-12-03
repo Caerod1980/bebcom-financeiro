@@ -1,19 +1,45 @@
 const Entry = require('../models/Entry');
 const dreService = require('../services/dreService');
 const { getCategoryDefinition } = require('../constants/categories');
+const creditCardService = require('../services/creditCardService');
+
+
 
 const normalizeEntryPayload = (data) => {
-  const payload = { ...data };
+    const allowedFields = [
+        'type',
+        'date',
+        'description',
+        'amount',
+        'category',
+        'channel',
+        'costCenter',
+        'paymentMethod',
+        'notes',
+    ];
 
-  if (payload.type === 'income') {
-    payload.costCenter = '';
-  }
+    const payload = {};
 
-  if (payload.type === 'expense') {
-    payload.channel = '';
-  }
+    for (const field of allowedFields) {
+        if (
+            Object.prototype.hasOwnProperty.call(
+                data,
+                field
+            )
+        ) {
+            payload[field] = data[field];
+        }
+    }
 
-  return payload;
+    if (payload.type === 'income') {
+        payload.costCenter = '';
+    }
+
+    if (payload.type === 'expense') {
+        payload.channel = '';
+    }
+
+    return payload;
 };
 
 // @desc    Create entry
@@ -35,19 +61,124 @@ const createEntry = async (req, res) => {
           payload.category
       );
 
-      if (categoryDefinition) {
-          payload.dreGroup = categoryDefinition.dreGroup;
+
+      if (!categoryDefinition) {
+          return res.status(400).json({
+              error: 'Categoria inválida para o tipo de lançamento.',
+          });
+      }
+
+      if (payload.category === 'pagamento_fatura_cartao') {
+          return res.status(400).json({
+              error: 'O pagamento de faturas deve ser realizado pelo módulo de contas a pagar.',
+          });
+      }
+
+      payload.dreGroup = categoryDefinition.dreGroup;
+
+
+      const isCreditCardExpense =
+          payload.type === 'expense' &&
+          payload.paymentMethod === 'credito';
+
+      const {
+          creditCard: creditCardId,
+          totalInstallments = 1,
+          manualFirstDueDate = null,
+      } = req.body;
+
+      if (isCreditCardExpense) {
+          if (
+              typeof creditCardId !== 'string' ||
+              !/^[a-fA-F0-9]{24}$/.test(creditCardId)
+          ) {
+              return res.status(400).json({
+                  error: 'Selecione um cartão de crédito válido.',
+              });
+          }
+
+          if (
+              !Number.isInteger(totalInstallments) ||
+              totalInstallments < 1 ||
+              totalInstallments > 120
+          ) {
+              return res.status(400).json({
+                  error: 'Quantidade de parcelas inválida.',
+              });
+          }
+      }
+
+
+      if (isCreditCardExpense) {
+          const entry = await Entry.db.transaction(
+              async (session) => {
+                  const [sourceEntry] = await Entry.create(
+                      [
+                          {
+                              ...payload,
+                              creditCard: creditCardId,
+                              affectsCashFlow: false,
+                              creditCardInvoicesGenerated: false,
+                              createdBy: req.user._id,
+                          },
+                      ],
+                      { session }
+                  );
+
+                  await creditCardService.generateCreditCardInvoices(
+                      sourceEntry._id,
+                      creditCardId,
+                      totalInstallments,
+                      req.user._id,
+                      session,
+                      manualFirstDueDate
+                  );
+
+                  return await Entry.findById(
+                      sourceEntry._id
+                  ).session(session);
+              }
+          );
+
+          return res.status(201).json(entry);
       }
 
       const entry = await Entry.create({
-      ...payload,
-      createdBy: req.user._id,
-    });
+          ...payload,
+          createdBy: req.user._id,
+      });
 
-    res.status(201).json(entry);
-  } catch (error) {
-    res.status(500).json({ error: error.message });
-  }
+      return res.status(201).json(entry);
+
+
+
+    } catch (error) {
+        if (
+            error instanceof creditCardService.CreditCardBusinessError &&
+            [400, 409].includes(error.statusCode)
+        ) {
+            return res.status(error.statusCode).json({
+                error: error.message,
+            });
+        }
+
+        if (
+            error.name === 'ValidationError' ||
+            error.name === 'CastError'
+        ) {
+            return res.status(400).json({
+                error: error.message,
+            });
+        }
+
+        console.error('Erro ao criar lançamento:', error);
+
+        return res.status(500).json({
+            error: 'Não foi possível concluir o cadastro do lançamento.',
+        });
+    }
+
+
 };
 
 // @desc    Get all entries with filters
@@ -127,7 +258,17 @@ const updateEntry = async (req, res) => {
 
     if (!entry || entry.deleted) {
       return res.status(404).json({ error: 'Lançamento não encontrado' });
-    }
+      }
+
+      if (
+          entry.creditCardInvoicesGenerated === true ||
+          entry.creditCard ||
+          entry.affectsCashFlow === false
+      ) {
+          return res.status(400).json({
+              error: 'Este lançamento possui controle financeiro vinculado ao módulo de cartões e não pode ser editado diretamente.',
+          });
+      }
 
     const originalMonthClosed = await dreService.isMonthClosed(entry.date);
 
@@ -157,6 +298,39 @@ const updateEntry = async (req, res) => {
 
       const effectiveType = safeData.type;
       const effectiveCategory = safeData.category;
+
+
+      const effectivePaymentMethod =
+          safeData.paymentMethod === undefined
+              ? entry.paymentMethod
+              : safeData.paymentMethod;
+
+      const wasCreditCardExpense =
+          entry.type === 'expense' &&
+          entry.paymentMethod === 'credito';
+
+      const willBeCreditCardExpense =
+          effectiveType === 'expense' &&
+          effectivePaymentMethod === 'credito';
+
+      if (
+          willBeCreditCardExpense &&
+          !wasCreditCardExpense
+      ) {
+          return res.status(400).json({
+              error: 'Não é permitido converter um lançamento convencional em uma compra no cartão de crédito pela edição. Utilize o cadastro de compras no cartão.',
+          });
+      }
+
+
+      if (
+          entry.category === 'pagamento_fatura_cartao' ||
+          effectiveCategory === 'pagamento_fatura_cartao'
+      ) {
+          return res.status(400).json({
+              error: 'Os lançamentos de pagamento de faturas são gerenciados pelo módulo de contas a pagar.',
+          });
+      }
 
       const effectiveChannel =
           safeData.channel === undefined
@@ -225,7 +399,24 @@ const deleteEntry = async (req, res) => {
 
     if (!entry || entry.deleted) {
       return res.status(404).json({ error: 'Lançamento não encontrado' });
-    }
+      }
+
+      if (entry.category === 'pagamento_fatura_cartao') {
+          return res.status(400).json({
+              error: 'Não é permitido excluir lançamentos de pagamento de faturas pelo módulo de lançamentos.',
+          });
+      }
+
+
+      if (
+          entry.creditCardInvoicesGenerated === true ||
+          entry.creditCard ||
+          entry.affectsCashFlow === false
+      ) {
+          return res.status(400).json({
+              error: 'Este lançamento possui controle financeiro vinculado ao módulo de cartões e não pode ser excluído diretamente.',
+          });
+      }
 
     const monthClosed = await dreService.isMonthClosed(entry.date);
 

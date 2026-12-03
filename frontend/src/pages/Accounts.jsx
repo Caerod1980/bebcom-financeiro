@@ -7,7 +7,7 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import {
   PlusCircle,
   Save,
@@ -27,6 +27,8 @@ import {
 import toast from 'react-hot-toast';
 import { accountService } from '../services/api';
 import { formatCurrency, formatDate } from '../utils/formatCurrency';
+import CreditCardManager from '../components/CreditCardManager';
+
 
 const Accounts = () => {
   const [accounts, setAccounts] = useState([]);
@@ -45,13 +47,20 @@ const Accounts = () => {
             year,
         };
     });
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [showForm, setShowForm] = useState(false);
-  const [showFilters, setShowFilters] = useState(false);
-  const [editingAccount, setEditingAccount] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+    const [showForm, setShowForm] = useState(false);
+    const [showFilters, setShowFilters] = useState(false);
+    const [editingAccount, setEditingAccount] = useState(null);
 
-  const [filters, setFilters] = useState({
+    const [settlingInvoice, setSettlingInvoice] = useState(null);
+    const [invoicePaymentDate, setInvoicePaymentDate] = useState('');
+    const [invoicePaymentMethod, setInvoicePaymentMethod] = useState('');
+    const [settlingInvoiceLoading, setSettlingInvoiceLoading] = useState(false);
+    const invoicePaymentLockRef = useRef(false);
+    const [creditCardRefreshTrigger, setCreditCardRefreshTrigger] = useState(0);
+
+    const [filters, setFilters] = useState({
     type: '',
     status: '',
     description: '',
@@ -150,9 +159,18 @@ const Accounts = () => {
     { value: 'ifood_repasse', label: 'iFood Repasse' },
     { value: 'boleto', label: 'Boleto' },
     { value: 'outros', label: 'Outros' },
-  ];
+    ];
 
-useEffect(() => {
+    const invoicePaymentMethods = [
+        { value: 'dinheiro', label: 'Dinheiro' },
+        { value: 'pix', label: 'PIX' },
+        { value: 'debito', label: 'Débito' },
+        { value: 'boleto', label: 'Boleto' },
+        { value: 'mercado_pago', label: 'Mercado Pago' },
+        { value: 'outros', label: 'Outros' },
+    ];
+
+    useEffect(() => {
   loadAccounts();
 }, [
   filters.type,
@@ -217,9 +235,14 @@ useEffect(() => {
     return String(date).slice(0, 10);
   };
 
-  const handleEdit = (account) => {
-  setEditingAccount(account);
-  setFormData({
+    const handleEdit = (account) => {
+        if (isCreditCardInvoice(account)) {
+            toast.error('Esta fatura está vinculada ao controle financeiro de cartões e não pode ser editada diretamente.');
+            return;
+        }
+
+        setEditingAccount(account);
+        setFormData({
     type: account.type || 'payable',
     description: account.description || '',
     person: account.person || '',
@@ -305,8 +328,15 @@ useEffect(() => {
         });
     };
 
-  const handleSettle = async (account) => {
-    const label = account.type === 'payable' ? 'paga' : 'recebida';
+    const handleSettle = async (account) => {
+        if (isCreditCardInvoice(account)) {
+            setSettlingInvoice(account);
+            setInvoicePaymentDate(getTodayLocalDate());
+            setInvoicePaymentMethod('');
+            return;
+        }
+
+        const label = account.type === 'payable' ? 'paga' : 'recebida';
 
     if (!confirm(`Marcar esta conta como ${label}?`)) return;
 
@@ -320,8 +350,94 @@ useEffect(() => {
     }
   };
 
-  const handleCancel = async (account) => {
-    if (!confirm('Cancelar esta conta?')) return;
+    const validateInvoicePayment = () => {
+        if (!settlingInvoice || !isCreditCardInvoice(settlingInvoice)) {
+            toast.error('Fatura inválida para pagamento.');
+            return false;
+        }
+
+        if (
+            !['pending', 'overdue'].includes(settlingInvoice.status) ||
+            settlingInvoice.entryGenerated ||
+            settlingInvoice.generatedEntry
+        ) {
+            toast.error('Esta fatura não está disponível para pagamento.');
+            return false;
+        }
+
+        if (!invoicePaymentDate) {
+            toast.error('Informe a data do pagamento.');
+            return false;
+        }
+
+        const parsedDate = new Date(`${invoicePaymentDate}T00:00:00Z`);
+
+        if (
+            !/^\d{4}-\d{2}-\d{2}$/.test(invoicePaymentDate) ||
+            Number.isNaN(parsedDate.getTime()) ||
+            parsedDate.toISOString().slice(0, 10) !== invoicePaymentDate
+        ) {
+            toast.error('Informe uma data de pagamento válida.');
+            return false;
+        }
+
+        if (invoicePaymentDate > getTodayLocalDate()) {
+            toast.error('A data do pagamento não pode ser futura.');
+            return false;
+        }
+
+        if (!invoicePaymentMethods.some((method) => method.value === invoicePaymentMethod)) {
+            toast.error('Selecione um meio de pagamento válido.');
+            return false;
+        }
+
+        return true;
+    };
+
+    const handleConfirmInvoicePayment = async () => {
+        if (invoicePaymentLockRef.current || settlingInvoiceLoading) return;
+
+        if (!validateInvoicePayment()) return;
+
+        invoicePaymentLockRef.current = true;
+
+        try {
+            setSettlingInvoiceLoading(true);
+
+            await accountService.settle(
+                settlingInvoice._id,
+                invoicePaymentDate,
+                invoicePaymentMethod
+            );
+
+            setCreditCardRefreshTrigger((prev) => prev + 1);
+
+            toast.success('Fatura paga com sucesso!');
+
+            setSettlingInvoice(null);
+            setInvoicePaymentDate('');
+            setInvoicePaymentMethod('');
+
+            await loadAccounts();
+            await loadCashFlow();
+        } catch (error) {
+            toast.error(
+                error.response?.data?.error ||
+                'Erro ao registrar o pagamento da fatura.'
+            );
+        } finally {
+            invoicePaymentLockRef.current = false;
+            setSettlingInvoiceLoading(false);
+        }
+    };
+
+    const handleCancel = async (account) => {
+        if (isCreditCardInvoice(account)) {
+            toast.error('Esta fatura está vinculada ao controle financeiro de cartões e não pode ser cancelada diretamente.');
+            return;
+        }
+
+        if (!confirm('Cancelar esta conta?')) return;
 
     try {
       await accountService.cancel(account._id);
@@ -333,8 +449,13 @@ useEffect(() => {
     }
   };
 
-  const handleDelete = async (account) => {
-    if (!confirm('Excluir esta conta?')) return;
+    const handleDelete = async (account) => {
+        if (isCreditCardInvoice(account)) {
+            toast.error('Esta fatura está vinculada ao controle financeiro de cartões e não pode ser excluída diretamente.');
+            return;
+        }
+
+        if (!confirm('Excluir esta conta?')) return;
 
     try {
       await accountService.delete(account._id);
@@ -391,12 +512,21 @@ useEffect(() => {
     return classes[status] || 'bg-gray-100 text-gray-700';
   };
 
-  const getLabel = (items, value) => {
-    const found = items.find((item) => item.value === value);
-    return found?.label || value || '-';
-  };
+    const getLabel = (items, value) => {
+        const found = items.find((item) => item.value === value);
+        return found?.label || value || '-';
+    };
 
-  const SummaryCard = ({ title, value, icon: Icon, tone = 'amber' }) => {
+    const isCreditCardInvoice = (account) => {
+        return Boolean(
+            account.category === 'pagamento_fatura_cartao' ||
+            account.creditCard ||
+            account.invoiceCycle ||
+            (Array.isArray(account.invoiceItems) && account.invoiceItems.length > 0)
+        );
+    };
+
+    const SummaryCard = ({ title, value, icon: Icon, tone = 'amber' }) => {
     const colors = {
       amber: 'bg-amber-100 text-amber-600',
       green: 'bg-green-100 text-green-600',
@@ -435,9 +565,16 @@ useEffect(() => {
         ? categories[formData.type]
         : [...categories.payable, ...categories.receivable];
 
-  const filterCategories = filters.type
-    ? categories[filters.type]
-    : [...categories.payable, ...categories.receivable];
+    const filterCategories = filters.type === 'receivable'
+        ? categories.receivable
+        : [
+            ...categories.payable,
+            {
+                value: 'pagamento_fatura_cartao',
+                label: 'Pagamento de Fatura de Cartão',
+            },
+            ...(filters.type === 'payable' ? [] : categories.receivable),
+        ];
 
   return (
     <div className="p-3 sm:p-4 md:p-6">
@@ -482,6 +619,8 @@ useEffect(() => {
           tone="amber"
         />
       </div>
+
+          <CreditCardManager refreshTrigger={creditCardRefreshTrigger} />
 
       <div className="bg-white rounded-2xl shadow-sm border p-5 mb-6">
   <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -1096,15 +1235,24 @@ useEffect(() => {
                       {getTypeLabel(account.type)}
                     </td>
 
-                    <td className="px-4 py-3 text-sm font-medium text-gray-900">
-                      {account.description}
-                      <p className="text-xs text-gray-400 mt-1">
-                        {getLabel(
-                          account.type === 'payable' ? costCenters : channels,
-                          account.type === 'payable' ? account.costCenter : account.channel
-                        )}
-                      </p>
-                    </td>
+                        <td className="px-4 py-3 text-sm font-medium text-gray-900">
+                            {account.description}
+
+                            {isCreditCardInvoice(account) && (
+                                <div className="mt-1">
+                                    <span className="inline-block px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700">
+                                        Fatura de Cartão • Geração automática
+                                    </span>
+                                </div>
+                            )}
+
+                            <p className="text-xs text-gray-400 mt-1">
+                                {getLabel(
+                                    account.type === 'payable' ? costCenters : channels,
+                                    account.type === 'payable' ? account.costCenter : account.channel
+                                )}
+                            </p>
+                        </td>
 
                     <td className="px-4 py-3 text-sm">
                       {account.person || '-'}
@@ -1142,39 +1290,60 @@ useEffect(() => {
                           </button>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(account)}
-                          className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg"
-                          title="Editar"
-                          >
-                          <Pencil className="w-4 h-4" />
-                        </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleEdit(account)}
+                                    disabled={isCreditCardInvoice(account)}
+                                    className={`p-1.5 rounded-lg transition ${isCreditCardInvoice(account)
+                                            ? 'text-gray-300 cursor-not-allowed'
+                                            : 'text-blue-600 hover:bg-blue-50'
+                                        }`}
+                                    title={isCreditCardInvoice(account)
+                                        ? 'Fatura protegida pelo controle financeiro de cartões'
+                                        : 'Editar'}
+                                    aria-label="Editar"
+                                >
+                                    <Pencil className="w-4 h-4" />
+                                </button>
 
                                 {(account.status === 'pending' || account.status === 'overdue') &&
                                     !account.entryGenerated &&
                                     !account.generatedEntry && (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleCancel(account)}
-                            className="p-1.5 text-gray-600 hover:bg-gray-50 rounded-lg"
-                            title="Cancelar"
-                          >
-                            <Ban className="w-4 h-4" />
-                          </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleCancel(account)}
+                                        disabled={isCreditCardInvoice(account)}
+                                        className={`p-1.5 rounded-lg transition ${isCreditCardInvoice(account)
+                                                ? 'text-gray-300 cursor-not-allowed'
+                                                : 'text-gray-600 hover:bg-gray-50'
+                                            }`}
+                                        title={isCreditCardInvoice(account)
+                                            ? 'Fatura protegida pelo controle financeiro de cartões'
+                                            : 'Cancelar'}
+                                        aria-label="Cancelar"
+                                    >
+                                        <Ban className="w-4 h-4" />
+                                    </button>
                         )}
 
                                 {!['paid', 'received'].includes(account.status) &&
                                     !account.entryGenerated &&
                                     !account.generatedEntry && (
-                                        <button
-                                            type="button"
-                                            onClick={() => handleDelete(account)}
-                                            className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
-                                            title="Excluir"
-                                        >
-                                            <Trash2 className="w-4 h-4" />
-                                        </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleDelete(account)}
+                                        disabled={isCreditCardInvoice(account)}
+                                        className={`p-1.5 rounded-lg transition ${isCreditCardInvoice(account)
+                                                ? 'text-gray-300 cursor-not-allowed'
+                                                : 'text-red-600 hover:bg-red-50'
+                                            }`}
+                                        title={isCreditCardInvoice(account)
+                                            ? 'Fatura protegida pelo controle financeiro de cartões'
+                                            : 'Excluir'}
+                                        aria-label="Excluir"
+                                    >
+                                        <Trash2 className="w-4 h-4" />
+                                    </button>
                                     )}
                       </div>
                     </td>
@@ -1184,9 +1353,140 @@ useEffect(() => {
             </table>
           </div>
         )}
-      </div>
-    </div>
-  );
+            </div>
+
+            {settlingInvoice && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+                    <div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="invoice-payment-title"
+                        className="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6"
+                    >
+                        <div className="flex items-center justify-between mb-5">
+                            <h2
+                                id="invoice-payment-title"
+                                className="text-lg font-semibold text-gray-900"
+                            >
+                                Pagamento de Fatura
+                            </h2>
+
+                            <button
+                                type="button"
+                                disabled={settlingInvoiceLoading}
+                                onClick={() => setSettlingInvoice(null)}
+                                className="p-1 text-gray-500 hover:bg-gray-100 rounded-lg disabled:opacity-50"
+                                aria-label="Fechar"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <div className="bg-gray-50 border rounded-xl p-4 mb-5">
+                            <p className="text-sm font-medium text-gray-700">
+                                {settlingInvoice.description}
+                            </p>
+
+                            <p className="text-xs text-gray-500 mt-1">
+                                Vencimento: {formatDate(settlingInvoice.dueDate)}
+                            </p>
+
+                            <p className="text-2xl font-bold text-red-600 mt-2">
+                                {formatCurrency(settlingInvoice.amount)}
+                            </p>
+                        </div>
+
+                        <div className="space-y-4">
+                            <div>
+                                <label
+                                    htmlFor="invoice-payment-date"
+                                    className="block text-sm font-medium text-gray-700 mb-1"
+                                >
+                                    Data do pagamento
+                                </label>
+
+                                <input
+                                    id="invoice-payment-date"
+                                    type="date"
+                                    value={invoicePaymentDate}
+                                    max={getTodayLocalDate()}
+                                    onChange={(e) => setInvoicePaymentDate(e.target.value)}
+                                    disabled={settlingInvoiceLoading}
+                                    className="input-field w-full"
+                                    required
+                                />
+                            </div>
+
+                            <div>
+                                <label
+                                    htmlFor="invoice-payment-method"
+                                    className="block text-sm font-medium text-gray-700 mb-1"
+                                >
+                                    Meio de pagamento
+                                </label>
+
+                                <select
+                                    id="invoice-payment-method"
+                                    value={invoicePaymentMethod}
+                                    onChange={(e) => setInvoicePaymentMethod(e.target.value)}
+                                    disabled={settlingInvoiceLoading}
+                                    className="input-field w-full"
+                                    required
+                                >
+                                    <option value="">Selecione o meio de pagamento</option>
+
+                                    {invoicePaymentMethods.map((method) => (
+                                        <option key={method.value} value={method.value}>
+                                            {method.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="bg-blue-50 border border-blue-100 rounded-lg p-3">
+                                <p className="text-xs text-blue-800">
+                                    O pagamento será registrado no fluxo de caixa,
+                                    sem duplicar a despesa na DRE.
+                                </p>
+                            </div>
+
+                            <div className="flex flex-col sm:flex-row gap-3 pt-2">
+                                <button
+                                    type="button"
+                                    disabled={settlingInvoiceLoading}
+                                    onClick={() => setSettlingInvoice(null)}
+                                    className="flex-1 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50"
+                                >
+                                    Cancelar
+                                </button>
+
+                              <button
+                                  type="button"
+                                  onClick={handleConfirmInvoicePayment}
+                                  disabled={
+                                      settlingInvoiceLoading ||
+                                      !invoicePaymentDate ||
+                                      !invoicePaymentMethod
+                                  }
+                                  className="flex-1 flex items-center justify-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                              >
+                                  {settlingInvoiceLoading ? (
+                                      <Loader className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                      <CheckCircle className="w-4 h-4" />
+                                  )}
+
+                                  {settlingInvoiceLoading
+                                      ? 'Registrando pagamento...'
+                                      : 'Confirmar pagamento'}
+                              </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+        </div>
+    );
 };
 
 export default Accounts;

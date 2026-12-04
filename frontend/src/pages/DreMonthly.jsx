@@ -495,7 +495,10 @@ const DreMonthly = () => {
                           disabled={closing}
                           className="input-field w-28 disabled:opacity-50"
                       >
-                          {[2024, 2025, 2026, 2027].map((year) => (
+                          {Array.from(
+                              { length: new Date().getFullYear() - 2024 + 6 },
+                              (_, index) => 2024 + index
+                          ).map((year) => (
                               <option key={year} value={year}>{year}</option>
                           ))}
                       </select>

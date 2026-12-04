@@ -288,7 +288,10 @@ const Dashboard = () => {
               onChange={(e) => setSelectedYear(parseInt(e.target.value))}
               className="input-field w-24 text-sm"
             >
-              {[2024, 2025, 2026].map(year => (
+                          {Array.from(
+                              { length: new Date().getFullYear() - 2024 + 6 },
+                              (_, index) => 2024 + index
+                          ).map(year => (
                 <option key={year} value={year}>{year}</option>
               ))}
             </select>

@@ -675,7 +675,10 @@ useEffect(() => {
         }
         className="input-field"
       >
-        {[2024, 2025, 2026, 2027, 2028].map((year) => (
+                          {Array.from(
+                              { length: new Date().getFullYear() - 2024 + 6 },
+                              (_, index) => 2024 + index
+                          ).map((year) => (
           <option key={year} value={year}>
             {year}
           </option>

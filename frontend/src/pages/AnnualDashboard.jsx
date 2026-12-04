@@ -574,7 +574,10 @@ const AnnualDashboard = () => {
             onChange={(e) => setYear(parseInt(e.target.value))}
             className="input-field w-40"
           >
-            {[2024, 2025, 2026, 2027].map((y) => (
+                      {Array.from(
+                          { length: currentYear - 2024 + 6 },
+                          (_, index) => 2024 + index
+                      ).map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>

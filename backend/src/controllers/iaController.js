@@ -4236,46 +4236,89 @@ ${
   };
   
 const buildRelativePeriodAnswer = (ctx) => {
-  const topExpenses = ctx.expenseCategories
-    .slice(0, 3)
-    .map(
-      (item, index) =>
-        `${index + 1}. ${item.category}: ${formatCurrency(item.amount)}`
-    )
-    .join('\n');
+    const categoryLabels = {
+        compras_mercadorias: 'Compras de mercadorias',
+        funcionarios: 'Funcionários',
+        outras_despesas: 'Outras despesas',
+        pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
+    };
 
-  const recommendations = buildAutomaticRecommendations(ctx);
+    const topExpenses = (ctx.cashExpenseCategories || [])
+        .slice(0, 3)
+        .map((item, index) => {
+            const label = categoryLabels[item.category] ||
+                String(item.category || 'Não classificado')
+                    .replace(/_/g, ' ')
+                    .replace(/^./, (letter) => letter.toUpperCase());
 
-  return `
-Análise de ${ctx.periodLabel}:
+            return `${index + 1}. ${label}: ${formatCurrency(item.amount)}`;
+        })
+        .join('\n');
 
-Entradas realizadas: ${formatCurrency(ctx.totalIncome)}
-Saídas realizadas: ${formatCurrency(ctx.totalExpenses)}
-Saldo realizado: ${formatCurrency(ctx.balance)}
+    const recommendations = buildAutomaticRecommendations(ctx);
 
-Contas pendentes/vencidas:
-Pagar: ${formatCurrency(ctx.pendingPayable)}
-Receber: ${formatCurrency(ctx.pendingReceivable)}
+    const income = Number(ctx.cashTotalIncome || 0);
+    const expenses = Number(ctx.cashTotalExpenses || 0);
+    const balance = Math.round(Number(ctx.cashBalance || 0) * 100) / 100;
 
-Principais despesas identificadas:
+    const resultText =
+        income === 0 && expenses === 0
+            ? 'Não há movimentações de caixa realizadas no período analisado.'
+            : balance === 0
+                ? 'As entradas e as saídas realizadas se equilibraram no período.'
+                : balance > 0
+                    ? `As entradas realizadas superaram as saídas em ${formatCurrency(balance)}.`
+                    : `As saídas realizadas superaram as entradas em ${formatCurrency(Math.abs(balance))}, exigindo atenção ao fluxo de caixa.`;
+
+    return `
+📊 FLUXO DE CAIXA — ${ctx.periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+💰 Entradas realizadas
+${formatCurrency(income)}
+
+💸 Saídas realizadas
+${formatCurrency(expenses)}
+
+📈 Resultado do período
+${formatCurrency(balance)}
+
+━━━━━━━━━━━━━━━━━━
+
+📋 Contas pendentes — posição atual
+
+A pagar:
+${formatCurrency(ctx.pendingPayable)}
+
+A receber:
+${formatCurrency(ctx.pendingReceivable)}
+
+Esses valores representam a posição atual das contas pendentes, independentemente do período analisado.
+
+━━━━━━━━━━━━━━━━━━
+
+🏆 Principais grupos de saída
+
 ${topExpenses || 'Ainda não há despesas suficientes classificadas neste período.'}
 
-Leitura gerencial:
-${
-  ctx.balance >= 0
-    ? 'O período apresentou resultado positivo, indicando equilíbrio operacional nas movimentações registradas.'
-    : 'O período apresentou resultado negativo, exigindo atenção ao caixa e ao controle de despesas.'
-}
+━━━━━━━━━━━━━━━━━━
 
-Minha leitura:
-Períodos curtos ajudam a identificar comportamento operacional recente, pressão de caixa e tendência imediata da operação.
-Recomendações automáticas:
-${
-  recommendations.length > 0
-    ? recommendations.map((item) => `• ${item}`).join('\n')
-    : 'Nenhuma recomendação crítica identificada para este período.'
-}
-  `.trim();
+🧠 Minha análise
+
+${resultText}
+
+O resultado do período não representa necessariamente o saldo bancário disponível.
+
+━━━━━━━━━━━━━━━━━━
+
+🎯 Minhas recomendações
+
+${recommendations.length > 0
+            ? recommendations.map((item) => `• ${item}`).join('\n')
+            : 'Nenhuma recomendação específica identificada com os dados disponíveis.'
+        }
+`.trim();
 };
 
 const buildBiggestRiskAnswer = (ctx) => {
@@ -11414,41 +11457,57 @@ const buildOperationalAlerts = (
 };
 
 const buildAutomaticRecommendations = (ctx) => {
-  const recommendations = [];
+    const recommendations = [];
 
-  const topExpense = ctx.expenseCategories?.[0];
+    const income = Number(ctx.cashTotalIncome || 0);
+    const expenses = Number(ctx.cashTotalExpenses || 0);
+    const balance = Math.round(Number(ctx.cashBalance || 0) * 100) / 100;
 
-  if (ctx.balance < 0) {
-    recommendations.push(
-      'Priorizar preservação de caixa: evitar novas despesas não essenciais até equilibrar entradas e saídas.'
-    );
-  }
+    const topExpense = ctx.cashExpenseCategories?.[0];
 
-  if (topExpense) {
-    recommendations.push(
-      `Revisar o maior grupo de saída do período: ${topExpense.category}, que somou ${formatCurrency(topExpense.amount)}.`
-    );
-  }
+    const categoryLabels = {
+        compras_mercadorias: 'Compras de mercadorias',
+        funcionarios: 'Funcionários',
+        outras_despesas: 'Outras despesas',
+        pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
+    };
 
-  if (ctx.pendingPayable > 0) {
-    recommendations.push(
-      `Acompanhar contas a pagar pendentes/vencidas, atualmente em ${formatCurrency(ctx.pendingPayable)}.`
-    );
-  }
+    if (balance < 0) {
+        recommendations.push(
+            'Priorizar a preservação de caixa: avaliar os próximos vencimentos e evitar novas despesas não essenciais.'
+        );
+    }
 
-  if (ctx.totalIncome === 0 && ctx.totalExpenses > 0) {
-    recommendations.push(
-      'O período teve saídas sem entradas registradas. Verifique se as receitas do dia/período já foram lançadas.'
-    );
-  }
+    if (topExpense) {
+        const label = categoryLabels[topExpense.category] ||
+            String(topExpense.category || 'Não classificado')
+                .replace(/_/g, ' ')
+                .replace(/^./, (letter) => letter.toUpperCase());
 
-  if (ctx.balance > 0) {
-    recommendations.push(
-      'Manter o controle atual e avaliar se parte do saldo positivo pode reforçar caixa para próximos vencimentos.'
-    );
-  }
+        recommendations.push(
+            `Revisar o maior grupo de saída realizada do período: ${label}, que somou ${formatCurrency(topExpense.amount)}.`
+        );
+    }
 
-  return recommendations;
+    if (ctx.pendingPayable > 0) {
+        recommendations.push(
+            `Acompanhar as contas a pagar pendentes na posição atual, que totalizam ${formatCurrency(ctx.pendingPayable)}, considerando seus vencimentos e o caixa disponível.`
+        );
+    }
+
+    if (income === 0 && expenses > 0) {
+        recommendations.push(
+            'O período teve saídas realizadas sem entradas registradas. Verifique se todos os recebimentos do período foram lançados.'
+        );
+    }
+
+    if (balance > 0) {
+        recommendations.push(
+            'Manter o controle financeiro e verificar se o caixa efetivamente disponível permite reservar recursos para os próximos vencimentos.'
+        );
+    }
+
+    return recommendations;
 };
 
 const buildMainOperationalIndicator = (ctx) => {

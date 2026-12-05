@@ -2164,7 +2164,35 @@ const buildContext = async ({ month, year, start, end, customLabel }) => {
     .filter((entry) => entry.type === 'expense')
     .reduce((acc, entry) => acc + Math.abs(Number(entry.amount || 0)), 0);
 
-  const balance = totalIncome - totalExpenses;
+    const balance = totalIncome - totalExpenses;
+
+    // ETAPA 321.2.1 — Contexto exclusivo de caixa realizado
+
+    const cashEntries = entries.filter(
+        (entry) => entry.affectsCashFlow !== false
+    );
+
+    const cashTotalIncome = cashEntries
+        .filter((entry) => entry.type === 'income')
+        .reduce(
+            (acc, entry) => acc + Math.abs(Number(entry.amount || 0)),
+            0
+        );
+
+    const cashTotalExpenses = cashEntries
+        .filter((entry) => entry.type === 'expense')
+        .reduce(
+            (acc, entry) => acc + Math.abs(Number(entry.amount || 0)),
+            0
+        );
+
+    const cashBalance = cashTotalIncome - cashTotalExpenses;
+
+    const cashExpenseCategories =
+        getCategoryTotals(cashEntries, 'expense');
+
+    const cashIncomeCategories =
+        getCategoryTotals(cashEntries, 'income');
 
   const pendingPayable = accounts
     .filter((account) => account.type === 'payable')
@@ -2234,6 +2262,12 @@ const expensesByDay =
   totalIncome,
   totalExpenses,
   balance,
+  cashEntries,
+  cashTotalIncome,
+  cashTotalExpenses,
+  cashBalance,
+  cashExpenseCategories,
+  cashIncomeCategories,
   pendingPayable,
   pendingReceivable,
   cashFlowProjection,
@@ -4084,7 +4118,7 @@ const buildFlowAnswer = (ctx) => {
   outras_despesas: 'Outras despesas',
 };
 
-const topExpenses = (ctx.expenseCategories || [])
+  const topExpenses = (ctx.cashExpenseCategories || [])
   .slice(0, 3)
   .map((item, index) => {
     const label = categoryLabels[item.category] ||
@@ -4109,13 +4143,13 @@ vou analisar as entradas e saídas registradas no período, os compromissos pend
 ━━━━━━━━━━━━━━━━━━
 
 💰 Entradas realizadas
-${formatCurrency(ctx.totalIncome)}
+${formatCurrency(ctx.cashTotalIncome)}
 
 💸 Saídas realizadas
-${formatCurrency(ctx.totalExpenses)}
+${formatCurrency(ctx.cashTotalExpenses)}
 
 📈 Resultado do período
-${formatCurrency(ctx.balance)}
+${formatCurrency(ctx.cashBalance)}
 
 ━━━━━━━━━━━━━━━━━━
 
@@ -4135,10 +4169,10 @@ ${topExpenses || 'Ainda não há despesas suficientes classificadas.'}
 
 ${buildConsultiveClosing({
     situation: (() => {
-    const income = Number(ctx.totalIncome || 0);
-    const expenses = Number(ctx.totalExpenses || 0);
-    const balance = Number(ctx.balance || 0);
-    const payable = Number(ctx.pendingPayable || 0);
+        const income = Number(ctx.cashTotalIncome || 0);
+        const expenses = Number(ctx.cashTotalExpenses || 0);
+        const balance = Number(ctx.cashBalance || 0);
+        const payable = Number(ctx.pendingPayable || 0);
 
     const resultPercent = income > 0
       ? ((balance / income) * 100).toLocaleString('pt-BR', {
@@ -4147,9 +4181,9 @@ ${buildConsultiveClosing({
         })
       : null;
 
-    const purchases = (ctx.expenseCategories || []).find(
-      (item) => item.category === 'compras_mercadorias'
-    );
+        const purchases = (ctx.cashExpenseCategories || []).find(
+            (item) => item.category === 'compras_mercadorias'
+        );
 
     const purchasePercent = expenses > 0 && purchases
       ? ((Number(purchases.amount || 0) / expenses) * 100)
@@ -8985,7 +9019,7 @@ ${uniqueQuestions
 const buildDeepDiveQuestions = (ctx) => {
   const questions = [];
 
-  if (ctx.balance < 0) {
+    if (ctx.cashBalance < 0) {
     questions.push(
       'O resultado negativo está vindo de queda nas vendas ou aumento das despesas?'
     );
@@ -9020,7 +9054,7 @@ const buildDeepDiveQuestions = (ctx) => {
 
   if (ticket > 0) {
     questions.push(
-      'A loja está vendendo mais clientes ou vendendo melhor para os mesmos clientes?'
+        'A loja está vendendo para mais clientes ou vendendo melhor para os mesmos clientes?'
     );
   }
 

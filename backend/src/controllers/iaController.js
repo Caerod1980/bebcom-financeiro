@@ -4193,9 +4193,14 @@ ${buildConsultiveClosing({
           })
       : null;
 
-    const resultText = balance >= 0
-      ? `As entradas superaram as saídas em ${formatCurrency(balance)}.`
-      : `As saídas superaram as entradas em ${formatCurrency(Math.abs(balance))}.`;
+        const resultText =
+            income === 0 && expenses === 0
+                ? 'Não há movimentações de caixa realizadas no período analisado.'
+                : Math.round(balance * 100) === 0
+                    ? 'As entradas e as saídas realizadas se equilibraram no período.'
+                    : balance > 0
+                        ? `As entradas superaram as saídas em ${formatCurrency(balance)}.`
+                        : `As saídas superaram as entradas em ${formatCurrency(Math.abs(balance))}.`;
 
     return [
       resultText,
@@ -4203,7 +4208,7 @@ ${buildConsultiveClosing({
         ? `O resultado representa ${resultPercent}% das entradas do período.`
         : null,
       purchasePercent !== null
-        ? `As compras de mercadorias representam ${purchasePercent}% das saídas realizadas. Esse percentual não representa margem de lucro nem custo das mercadorias vendidas.`
+          ? `Os desembolsos classificados diretamente como compras de mercadorias representam ${purchasePercent}% das saídas realizadas. Esse percentual não inclui pagamentos de faturas de cartão classificados separadamente e não representa o total de compras por competência, margem de lucro ou custo das mercadorias vendidas.`
         : null,
       payable > 0
           ? `Na posição atual, independentemente do período analisado, existem ${formatCurrency(payable)} em contas a pagar pendentes. É necessário avaliar seus vencimentos em conjunto com o caixa disponível e os recebimentos previstos.`

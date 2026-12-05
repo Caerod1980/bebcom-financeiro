@@ -4153,7 +4153,7 @@ ${formatCurrency(ctx.cashBalance)}
 
 ━━━━━━━━━━━━━━━━━━
 
-📋 Contas pendentes
+📋 Contas pendentes — posição atual
 
 A pagar:
 ${formatCurrency(ctx.pendingPayable)}
@@ -4206,7 +4206,7 @@ ${buildConsultiveClosing({
         ? `As compras de mercadorias representam ${purchasePercent}% das saídas realizadas. Esse percentual não representa margem de lucro nem custo das mercadorias vendidas.`
         : null,
       payable > 0
-        ? `Existem ${formatCurrency(payable)} em contas a pagar pendentes. É necessário avaliar seus vencimentos em conjunto com o caixa disponível e os recebimentos previstos.`
+          ? `Na posição atual, independentemente do período analisado, existem ${formatCurrency(payable)} em contas a pagar pendentes. É necessário avaliar seus vencimentos em conjunto com o caixa disponível e os recebimentos previstos.`
         : null,
       'O resultado do período não representa necessariamente o saldo bancário disponível.',
     ].filter(Boolean).join('\n\n');

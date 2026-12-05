@@ -4112,11 +4112,14 @@ Não trate todas as contas da mesma forma. Priorize vencidos, próximos vencimen
 };
 
 const buildFlowAnswer = (ctx) => {
-  const categoryLabels = {
-  compras_mercadorias: 'Compras de mercadorias',
-  funcionarios: 'Funcionários',
-  outras_despesas: 'Outras despesas',
-};
+    const categoryLabels = {
+        compras_mercadorias: 'Compras de mercadorias',
+        funcionarios: 'Funcionários',
+        outras_despesas: 'Outras despesas',
+        amortizacao_emprestimos: 'Amortização de empréstimos',
+        taxas_ifood: 'Taxas iFood',
+        pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
+    };
 
   const topExpenses = (ctx.cashExpenseCategories || [])
   .slice(0, 3)
@@ -4240,6 +4243,8 @@ const buildRelativePeriodAnswer = (ctx) => {
         compras_mercadorias: 'Compras de mercadorias',
         funcionarios: 'Funcionários',
         outras_despesas: 'Outras despesas',
+        amortizacao_emprestimos: 'Amortização de empréstimos',
+        taxas_ifood: 'Taxas iFood',
         pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
     };
 
@@ -11469,6 +11474,8 @@ const buildAutomaticRecommendations = (ctx) => {
         compras_mercadorias: 'Compras de mercadorias',
         funcionarios: 'Funcionários',
         outras_despesas: 'Outras despesas',
+        amortizacao_emprestimos: 'Amortização de empréstimos',
+        taxas_ifood: 'Taxas iFood',
         pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
     };
 

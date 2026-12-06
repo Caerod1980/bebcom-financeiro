@@ -17281,16 +17281,18 @@ const getPurchaseSuppliers = (ctx) => {
         return;
       }
 
-      if (!grouped[name]) {
-        grouped[name] = {
-          name,
-          amount: 0,
-          count: 0,
-        };
-      }
+        const supplierKey = normalizeText(name);
 
-      grouped[name].amount += Math.abs(Number(entry.amount || 0));
-      grouped[name].count += 1;
+        if (!grouped[supplierKey]) {
+            grouped[supplierKey] = {
+                name,
+                amount: 0,
+                count: 0,
+            };
+        }
+
+        grouped[supplierKey].amount += Math.abs(Number(entry.amount || 0));
+        grouped[supplierKey].count += 1;
     });
 
   return Object.values(grouped).sort(

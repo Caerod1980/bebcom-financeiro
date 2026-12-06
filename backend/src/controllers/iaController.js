@@ -18909,6 +18909,73 @@ Os valores não representam necessariamente desembolsos realizados no caixa.
 `.trim()
           });
       }
+
+      // Consulta individual de pagamentos por fornecedor
+      const objectivePaymentSupplierMatch =
+          objectiveQuestion.match(
+              /^quanto paguei (?:para|pra|ao|a|com)\s+(?:(?:a|o)\s+)?(.+?)\s+em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?\??$/
+          );
+
+      if (objectivePaymentSupplierMatch) {
+          const supplier =
+              objectivePaymentSupplierMatch[1].trim();
+
+          const matches = (ctx.cashEntries || [])
+              .filter(entry => {
+                  if (entry.type !== 'expense') {
+                      return false;
+                  }
+
+                  const rawName =
+                      [entry.person, entry.description]
+                          .find(value => {
+                              const normalized =
+                                  normalizeText(value);
+
+                              return (
+                                  normalized &&
+                                  normalized !== 'nao informado' &&
+                                  normalized !== 'sem fornecedor'
+                              );
+                          }) || '';
+
+                  return normalizeText(rawName) === supplier;
+              });
+
+          const total = matches.reduce(
+              (sum, entry) =>
+                  sum + Math.abs(Number(entry.amount || 0)),
+              0
+          );
+
+          return res.json({
+              answer: `
+💸 PAGAMENTOS POR FORNECEDOR — ${ctx.periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+Fornecedor
+${matches[0]?.person || matches[0]?.description || supplier}
+
+💰 Total de pagamentos
+${formatCurrency(total)}
+
+📋 Quantidade de lançamentos
+${matches.length}
+
+━━━━━━━━━━━━━━━━━━
+
+🧠 Minha análise
+
+${matches.length
+                      ? 'Esse valor representa as saídas de caixa registradas para o fornecedor no período.'
+                      : 'Não foram identificadas saídas de caixa para esse fornecedor no período.'}
+
+Os valores não representam necessariamente o total de compras de mercadorias realizadas no período.
+`.trim()
+          });
+      }
+
     const objectiveSupplierMatch = objectiveQuestion.match(/^(?:quanto (?:gastei|gasto|paguei)|qual (?:foi )?o total de despesas) com (?:a |o )?(.+?) (?:em (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro) de 20\d{2}|em 20\d{2})\??$/);
 
     if (objectivePayableMatch) {

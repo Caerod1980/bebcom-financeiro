@@ -8215,13 +8215,11 @@ const buildProfitStatusAnswer = async (ctx, question) => {
     }
 
     const normalizedQuestion = normalizeText(question);
-    const normalizedPeriodLabel = normalizeText(ctx.periodLabel);
 
     const partialPeriodPattern =
-        /\bate\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\b(?:de|do)\s+(?:dia\s+)?\d{1,2}\s+(?:a|ao|ate)\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\bentre\s+(?:os\s+)?(?:dias?\s+)?\d{1,2}\s+e\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\b(?:a partir|desde)\s+(?:do\s+|de\s+|o\s+)?(?:dia\s+)?\d{1,2}\b|\bquinzena\b|\bate\s+20\d{2}\b/;
+        /\bate\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\b(?:de|do)\s+(?:dia\s+)?\d{1,2}\s+(?:a|ao|ate)\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\bentre\s+(?:os\s+)?(?:dias?\s+)?\d{1,2}\s+e\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\b(?:a partir|desde)\s+(?:do\s+|de\s+|o\s+)?(?:dia\s+)?\d{1,2}\b|\bquinzena\b|\bate\s+20\d{2}\b|\bdia\s+\d{1,2}\b|\b(?:ultimos|proximos)\s+\d+\s+dias?\b/;
 
     if (
-        partialPeriodPattern.test(normalizedPeriodLabel) ||
         partialPeriodPattern.test(normalizedQuestion)
     ) {
         return 'A DRE oficial está disponível por competência mensal. Para analisar um intervalo parcial do mês, consulte o fluxo de caixa realizado, que não representa necessariamente o lucro ou prejuízo econômico.';

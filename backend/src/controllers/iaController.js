@@ -8191,46 +8191,98 @@ ${buildConsultiveClosing({
 `.trim();
 };
 
-const buildProfitStatusAnswer = (ctx) => {
-  const balance = Number(ctx.balance || 0);
+const buildProfitStatusAnswer = async (ctx) => {
+    if (
+        !Number.isInteger(ctx.month) ||
+        ctx.month < 1 ||
+        ctx.month > 12 ||
+        !Number.isInteger(ctx.year) ||
+        ctx.year < 2000 ||
+        ctx.year > 2100
+    ) {
+        return 'Para analisar o lucro ou prejuízo pela DRE, informe o mês e o ano desejados. Para períodos diários ou personalizados, consulte o fluxo de caixa realizado.';
+    }
 
-  const status =
-    balance >= 0
-      ? 'ganhando dinheiro'
-      : 'perdendo dinheiro';
+    const dre = await dreService.calculateDRE(
+        ctx.month,
+        ctx.year
+    );
 
-  const reading =
-    balance >= 0
-      ? 'As entradas superam as saídas no período analisado.'
-      : 'As saídas superam as entradas no período analisado.';
+    if (!dre || !dre.hasEntries) {
+        return `Não encontrei lançamentos na DRE de ${getMonthLabel(ctx.month, ctx.year)} suficientes para avaliar o lucro ou prejuízo do período.`;
+    }
 
-  return `
-📊 RESULTADO DO PERÍODO — ${ctx.periodLabel}
+    const receitaBruta = dre.receitaBruta;
+    const totalDespesas = dre.totalDespesas;
+    const lucroLiquido = dre.lucroLiquido;
+
+    if (
+        !Number.isFinite(receitaBruta) ||
+        !Number.isFinite(totalDespesas) ||
+        !Number.isFinite(lucroLiquido)
+    ) {
+        return 'Não foi possível validar os indicadores econômicos da DRE para o período solicitado.';
+    }
+
+    const balance = Math.round(lucroLiquido * 100) / 100;
+
+    const status =
+        balance > 0
+            ? 'LUCRO'
+            : balance < 0
+                ? 'PREJUÍZO'
+                : 'EQUILÍBRIO ECONÔMICO';
+
+    const reading =
+        balance > 0
+            ? `A Bebcom apresentou lucro líquido de ${formatCurrency(balance)} no período analisado, conforme os indicadores oficiais da DRE.`
+            : balance < 0
+                ? `A Bebcom apresentou prejuízo líquido de ${formatCurrency(Math.abs(balance))} no período analisado, conforme os indicadores oficiais da DRE.`
+                : 'A Bebcom apresentou resultado líquido igual a zero no período analisado, sem lucro ou prejuízo.';
+
+    const recommendation =
+        balance > 0
+            ? 'Preserve a rentabilidade acompanhando o custo das mercadorias, as despesas operacionais e as despesas financeiras. Avalie separadamente o fluxo de caixa antes de assumir novos compromissos.'
+            : balance < 0
+                ? 'Investigue os custos das mercadorias, as despesas operacionais e as despesas financeiras para identificar os principais fatores do prejuízo e estabelecer medidas de recuperação.'
+                : 'Revise as margens de venda e a estrutura de custos e despesas para transformar o equilíbrio econômico em lucro sustentável.';
+
+    const dreStatus = dre.closed
+        ? 'DRE fechada'
+        : 'DRE preliminar — sujeita a alterações';
+
+    return `
+📊 RESULTADO ECONÔMICO — ${getMonthLabel(ctx.month, ctx.year)}
+
+📋 ${dreStatus}
 
 ━━━━━━━━━━━━━━━━━━
 
-💰 Entradas
-${formatCurrency(ctx.totalIncome)}
+💰 Receita bruta
+${formatCurrency(receitaBruta)}
 
-💸 Saídas
-${formatCurrency(ctx.totalExpenses)}
+💸 Total de custos e despesas, incluindo deduções
+${formatCurrency(totalDespesas)}
 
-📈 Resultado
+📈 Resultado líquido
 ${formatCurrency(balance)}
+
+📍 Situação econômica
+${status}
 
 ━━━━━━━━━━━━━━━━━━
 
 🧠 Minha leitura
 
-Neste momento, a operação está ${status} no período analisado.
-
 ${reading}
+
+O resultado econômico da DRE não representa necessariamente o saldo disponível em caixa.
 
 ━━━━━━━━━━━━━━━━━━
 
 🎯 Minha recomendação
 
-Use esse resultado junto com compras, contas a pagar e estoque para entender se o caixa está realmente saudável ou apenas temporariamente equilibrado.
+${recommendation}
 `.trim();
 };
 
@@ -20858,7 +20910,7 @@ answer = buildDecisionSimulationAnswer(simulationCtx);
 } else if (isAlertQuestion) {
   answer = buildAlertsAnswer(ctx, previousCtx);
 } else if (isProfitStatusQuestion) {
-  answer = buildProfitStatusAnswer(ctx);
+  answer = await buildProfitStatusAnswer(ctx);
 } else if (
   advancedIntentAnswer &&
   advancedIntent !== 'educational'

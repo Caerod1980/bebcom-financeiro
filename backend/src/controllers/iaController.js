@@ -18855,8 +18855,15 @@ previousCtx = await buildContext(previousPeriod);
     const objectiveCategory = objectiveCategoryMap.find(x => x.rx.test(objectiveQuestion));
     const isSpecificDescription = /\b(?:descricao|descrição)\s+(.+?)\s+(?:em|de|no)\s+20\d{2}/i.test(question);
     const descriptionMatch = question.match(/\bdescri[cç][aã]o\s+(.+?)\s+(?:em|de|no)\s+20\d{2}/i);
-    const objectivePayableMatch = objectiveQuestion.match(/^(?:quanto tenho em |qual (?:e o )?total de )?contas a pagar (?:para|pra|do|da|de) (.+?)\??$/)
-          || objectiveQuestion.match(/^quanto (?:tenho )?(?:a pagar|devo) (?:para|pra|ao|a) (.+?)\??$/);
+
+      const objectivePayableMatch =
+          objectiveQuestion.match(
+              /^(?:(?:quais (?:sao )?|listar |liste |mostrar |mostre )(?:as )?|quanto tenho em |qual (?:e o )?total de )?contas a pagar (?:para|pra|do|da|de|ao|a|com) (.+?)\??$/
+          ) ||
+          objectiveQuestion.match(
+              /^quanto (?:tenho )?(?:a pagar|devo) (?:para|pra|ao|a) (.+?)\??$/
+          );
+
       // Consulta individual de compras por fornecedor
       const objectivePurchaseSupplierMatch =
           objectiveQuestion.match(

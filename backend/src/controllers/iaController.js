@@ -2380,19 +2380,26 @@ const buildSupplierPayableAnswer = (ctx, supplierName) => {
 
   if (!supplier) return null;
 
-  const accounts = (ctx.accounts || []).filter((account) => {
-    const person = normalizeText(account.person);
-    const description = normalizeText(account.description);
 
-    return (
-      account.type === 'payable' &&
-      ['pending', 'overdue'].includes(account.status) &&
-      (
-        person.includes(supplier) ||
-        description.includes(supplier)
-      )
-    );
-  });
+    const accounts = (ctx.accounts || []).filter((account) => {
+        const rawName =
+            [account.person, account.description].find((value) => {
+                const normalized = normalizeText(value);
+
+                return (
+                    normalized &&
+                    normalized !== 'nao informado' &&
+                    normalized !== 'sem fornecedor'
+                );
+            }) || '';
+
+        return (
+            account.type === 'payable' &&
+            ['pending', 'overdue'].includes(account.status) &&
+            normalizeText(rawName) === supplier
+        );
+    });
+
 
   if (accounts.length === 0) {
     return `

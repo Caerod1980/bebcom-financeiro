@@ -209,7 +209,8 @@ const saveMonthlyClosing = async (month, year, dre, userId, auditInfo = {}) => {
     throw new Error('Este mês já está fechado');
   }
 
-  const topExpenses = await getTopExpenseCategories(month, year);
+
+  const topExpenses = await getTopExpenseCategories(month, year, false, 10);
   const categoriesSnapshot = buildCategoriesSnapshot(dre);
   const closedAt = new Date();
 
@@ -312,37 +313,62 @@ const saveMonthlyClosing = async (month, year, dre, userId, auditInfo = {}) => {
   return closing;
 };
 
-const getTopExpenseCategories = async (month, year, incluirOrigem = false) => {
+
+const getTopExpenseCategories = async (month, year, incluirOrigem = false, limite = 5) => {
+    const limiteValidado =
+        Number.isInteger(limite) && limite >= 1 && limite <= 10
+            ? limite
+            : 5;
+
     const closing = await MonthlyClosing.findOne({
+
         month,
         year,
         closed: true,
     });
+
 
     if (
         closing?.snapshotDRE &&
         Array.isArray(closing.topExpensesSnapshot) &&
         closing.topExpensesSnapshot.length > 0
     ) {
+        const ranking = closing.topExpensesSnapshot.slice(0, limiteValidado);
+
+
         return incluirOrigem
             ? {
-                ranking: closing.topExpensesSnapshot,
+                ranking,
                 origemDados: 'snapshot_fechamento',
+                limiteSolicitado: limiteValidado,
+                quantidadeDisponivel: closing.topExpensesSnapshot.length,
+                limiteHistorico: ranking.length < limiteValidado,
             }
-            : closing.topExpensesSnapshot;
+            : ranking;
+
     }
+
+
 
     if (
         closing?.snapshotDRE &&
         Array.isArray(closing.auditPayload?.topExpenses)
     ) {
+        const ranking = closing.auditPayload.topExpenses.slice(0, limiteValidado);
+
+
         return incluirOrigem
             ? {
-                ranking: closing.auditPayload.topExpenses,
+                ranking,
                 origemDados: 'registro_auditoria',
+                limiteSolicitado: limiteValidado,
+                quantidadeDisponivel: closing.auditPayload.topExpenses.length,
+                limiteHistorico: ranking.length < limiteValidado,
             }
-            : closing.auditPayload.topExpenses;
+            : ranking;
+
     }
+
 
     const startDate = new Date(Date.UTC(year, month - 1, 1));
     const endDate = new Date(Date.UTC(year, month, 1));
@@ -352,7 +378,17 @@ const getTopExpenseCategories = async (month, year, incluirOrigem = false) => {
             $match: {
                 date: { $gte: startDate, $lt: endDate },
                 type: 'expense',
-                dreGroup: { $ne: 'movimentacoes_financeiras' },
+
+                dreGroup: {
+                    $in: [
+                        'deducoes',
+                        'cmv',
+                        'despesas_operacionais',
+                        'despesas_financeiras',
+                        'outras_despesas',
+                    ],
+                },
+
                 deleted: false,
             },
         },
@@ -364,8 +400,11 @@ const getTopExpenseCategories = async (month, year, incluirOrigem = false) => {
       },
     },
     { $sort: { total: -1 } },
-    { $limit: 5 },
+
+    { $limit: limiteValidado },
+
   ]);
+
 
     return incluirOrigem
         ? {
@@ -373,8 +412,12 @@ const getTopExpenseCategories = async (month, year, incluirOrigem = false) => {
             origemDados: closing
                 ? 'recalculado_sem_ranking'
                 : 'calculo_atual',
+            limiteSolicitado: limiteValidado,
+            quantidadeDisponivel: expenses.length,
+            limiteHistorico: false,
         }
         : expenses;
+
 };
 
 const getQuickSummary = async (month, year) => {

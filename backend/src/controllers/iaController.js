@@ -18860,7 +18860,7 @@ previousCtx = await buildContext(previousPeriod);
       // Consulta individual de compras por fornecedor
       const objectivePurchaseSupplierMatch =
           objectiveQuestion.match(
-              /^quanto comprei (?:da|do|de|na|no|com)\s+(.+?)\s+em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?\??$/
+              /^(?:quanto (?:comprei|compramos)|(?:qual (?:foi|e) o )?total de compras|compras) (?:da|do|de|na|no|com)\s+(.+?)\s+(?:em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|no mes passado|neste mes|nesse mes)\??$/
           );
 
       if (objectivePurchaseSupplierMatch) {

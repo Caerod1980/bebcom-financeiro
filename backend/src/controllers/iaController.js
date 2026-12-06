@@ -8191,7 +8191,18 @@ ${buildConsultiveClosing({
 `.trim();
 };
 
-const buildProfitStatusAnswer = async (ctx) => {
+const buildProfitStatusAnswer = async (ctx, question) => {
+    if (
+        ctx.periodLabel === 'Mês passado' &&
+        ctx.start instanceof Date &&
+        Number.isFinite(ctx.start.getTime())
+    ) {
+        ctx = {
+            ...ctx,
+            month: ctx.start.getMonth() + 1,
+            year: ctx.start.getFullYear(),
+        };
+    }
     if (
         !Number.isInteger(ctx.month) ||
         ctx.month < 1 ||
@@ -8201,6 +8212,19 @@ const buildProfitStatusAnswer = async (ctx) => {
         ctx.year > 2100
     ) {
         return 'Para analisar o lucro ou prejuízo pela DRE, informe o mês e o ano desejados. Para períodos diários ou personalizados, consulte o fluxo de caixa realizado.';
+    }
+
+    const normalizedQuestion = normalizeText(question);
+    const normalizedPeriodLabel = normalizeText(ctx.periodLabel);
+
+    const partialPeriodPattern =
+        /\bate\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\b(?:de|do)\s+(?:dia\s+)?\d{1,2}\s+(?:a|ao|ate)\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\bentre\s+(?:os\s+)?(?:dias?\s+)?\d{1,2}\s+e\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\b(?:a partir|desde)\s+(?:do\s+|de\s+|o\s+)?(?:dia\s+)?\d{1,2}\b|\bquinzena\b|\bate\s+20\d{2}\b/;
+
+    if (
+        partialPeriodPattern.test(normalizedPeriodLabel) ||
+        partialPeriodPattern.test(normalizedQuestion)
+    ) {
+        return 'A DRE oficial está disponível por competência mensal. Para analisar um intervalo parcial do mês, consulte o fluxo de caixa realizado, que não representa necessariamente o lucro ou prejuízo econômico.';
     }
 
     const dre = await dreService.calculateDRE(
@@ -20910,7 +20934,7 @@ answer = buildDecisionSimulationAnswer(simulationCtx);
 } else if (isAlertQuestion) {
   answer = buildAlertsAnswer(ctx, previousCtx);
 } else if (isProfitStatusQuestion) {
-  answer = await buildProfitStatusAnswer(ctx);
+  answer = await buildProfitStatusAnswer(ctx, question);
 } else if (
   advancedIntentAnswer &&
   advancedIntent !== 'educational'

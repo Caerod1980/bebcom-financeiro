@@ -18168,7 +18168,10 @@ Antes de cortar compras, confirme se há excesso de estoque, produtos de baixo g
 // @route   POST /api/ia/ask
 
 const buildObjectiveSalesRankingAnswer = async (question) => {
-  const q = normalizeText(question);
+    const q = normalizeText(question);
+    if (/\b(categorias?|despesas?|gastos?|fornecedores?)\b/.test(q)) {
+        return null;
+    }
   const best = /\b(melhor|maior|melhores|maiores)\b/.test(q);
   const worst = /\b(pior|menor|piores|menores)\b/.test(q);
 

@@ -6515,7 +6515,8 @@ Continue lançando os dados diariamente. A cada novo lançamento, minha leitura 
 `.trim();
 };
 
-const buildOperationalAnalyticsAnswer = (
+
+const buildOperationalAnalyticsAnswer = async (
   question,
   ctx,
   previousCtx
@@ -7978,7 +7979,7 @@ Esse foi o dia com maior volume financeiro registrado em entradas no período an
   // RANKINGS
   if (
     lower.includes('ranking') ||
-    lower.includes('top 10') ||
+    /\btop\s+(?:3|5|10)\b/.test(lower) ||
     lower.includes('maiores')
   ) {
     if (lower.includes('fornecedor')) {
@@ -8002,27 +8003,109 @@ Esse ranking mostra os fornecedores ou pessoas com maior volume de saídas regis
       lower.includes('despesa') ||
       lower.includes('gasto')
     ) {
-      return `
-🏆 RANKING DE CATEGORIAS DE DESPESA — ${ctx.periodLabel}
+
+        if (
+            ctx.periodLabel === 'Mês passado' &&
+            ctx.start instanceof Date &&
+            Number.isFinite(ctx.start.getTime())
+        ) {
+            ctx = {
+                ...ctx,
+                month: ctx.start.getMonth() + 1,
+                year: ctx.start.getFullYear(),
+            };
+        }
+
+        if (
+            !Number.isInteger(ctx.month) ||
+            ctx.month < 1 ||
+            ctx.month > 12 ||
+            !Number.isInteger(ctx.year) ||
+            ctx.year < 2000 ||
+            ctx.year > 2100
+        ) {
+            return 'O ranking econômico de categorias está disponível por competência mensal. Informe o mês e o ano desejados.';
+        }
+
+        const normalizedQuestion = normalizeText(question);
+
+        const partialPeriodPattern =
+            /\bate\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\b(?:de|do)\s+(?:dia\s+)?\d{1,2}\s+(?:a|ao|ate)\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\bentre\s+(?:os\s+)?(?:dias?\s+)?\d{1,2}\s+e\s+(?:o\s+)?(?:dia\s+)?\d{1,2}\b|\b(?:a partir|desde)\s+(?:do\s+|de\s+|o\s+)?(?:dia\s+)?\d{1,2}\b|\bquinzena\b|\bate\s+20\d{2}\b|\bdia\s+\d{1,2}\b|\b(?:ultimos|proximos)\s+\d+\s+dias?\b/;
+
+        if (partialPeriodPattern.test(normalizedQuestion)) {
+            return 'O ranking econômico de categorias da DRE está disponível por competência mensal. Para analisar gastos em um intervalo parcial, consulte as saídas do fluxo de caixa realizado.';
+        }
+        const limiteRanking =
+            /\b(?:cinco|5)\b/.test(normalizedQuestion) ? 5 :
+                /\b(?:tres|3)\b/.test(normalizedQuestion) ? 3 :
+                    10;
+
+        const rankingDRE = await dreService.getTopExpenseCategories(
+            ctx.month,
+            ctx.year,
+            true,
+            limiteRanking
+        );
+        const rankingOriginLabels = {
+            snapshot_fechamento: 'Ranking preservado no fechamento mensal',
+            registro_auditoria: 'Ranking recuperado do registro de auditoria',
+            recalculado_sem_ranking: 'Ranking recalculado — fechamento sem ranking preservado',
+            calculo_atual: 'Cálculo atual — sujeito a alterações',
+        };
+
+        const rankingOrigin =
+            rankingOriginLabels[rankingDRE.origemDados] ||
+            'Origem dos dados não identificada';
+
+        const rankingHistoricalWarning =
+            rankingDRE.limiteHistorico
+                ? `⚠️ Foram solicitadas ${limiteRanking} categorias, mas o registro histórico disponibiliza apenas ${rankingDRE.quantidadeDisponivel}.`
+                : '';
+
+        const rankingHistoricalCriteriaWarning =
+            ['snapshot_fechamento', 'registro_auditoria'].includes(rankingDRE.origemDados)
+                ? 'O ranking histórico preserva os critérios utilizados no fechamento original, que podem diferir dos critérios econômicos atuais.'
+                : '';
+        const isHistoricalRanking =
+            ['snapshot_fechamento', 'registro_auditoria'].includes(
+                rankingDRE.origemDados
+            );
+
+        const rankingContent = rankingDRE.ranking.length
+            ? formatRanking(
+                rankingDRE.ranking.map((item) => ({
+                    name: getCashExpenseCategoryLabel(item._id),
+                    amount: item.total,
+                    count: item.count,
+                })),
+                limiteRanking
+            )
+            : 'Nenhuma categoria disponível no ranking desta competência.';
+
+        const rankingAnalysis = !rankingDRE.ranking.length
+            ? 'Não há categorias disponíveis nesta fonte de dados para estabelecer uma análise de concentração de despesas.'
+            : isHistoricalRanking
+                ? 'Este ranking representa as categorias registradas no fechamento original da competência.'
+                : 'Este ranking apresenta os custos, despesas e deduções classificados na DRE, sem incluir movimentações exclusivamente financeiras.';
+
+        return `
+🏆 RANKING DE CATEGORIAS DE DESPESA — ${getMonthLabel(ctx.month, ctx.year)}
+
+📋 Origem: ${rankingOrigin}
 
 ━━━━━━━━━━━━━━━━━━
 
-${formatRanking(
-  (ctx.expenseCategories || []).map((item) => ({
-    name: item.category,
-    amount: item.amount,
-    count: item.count,
-  })),
-  /\b(?:cinco|5)\b/.test(normalizeText(question)) ? 5 :
-  /\b(?:tres|3)\b/.test(normalizeText(question)) ? 3 :
-  /\b(?:dez|10)\b/.test(normalizeText(question)) ? 10 : 10
-)}
+${rankingContent}
+
+${[rankingHistoricalWarning, rankingHistoricalCriteriaWarning].filter(Boolean).join('\n\n')}
 
 ━━━━━━━━━━━━━━━━━━
 
 🧠 Minha análise
 
-Esse ranking mostra as categorias que mais consumiram recursos no período.
+${rankingAnalysis}
+
+Os valores apresentados não representam necessariamente desembolsos realizados no fluxo de caixa.
 `.trim();
     }
   }
@@ -19249,7 +19332,7 @@ if (dynamicExecutiveMemoryAnswer) {
       const operationalAnalyticsAnswer =
           cp017IsReservePlanning
               ? null
-              : buildOperationalAnalyticsAnswer(
+              : await buildOperationalAnalyticsAnswer(
                   question,
                   ctx,
                   equivalentPreviousCtx

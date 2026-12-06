@@ -18854,7 +18854,59 @@ previousCtx = await buildContext(previousPeriod);
     const isSpecificDescription = /\b(?:descricao|descrição)\s+(.+?)\s+(?:em|de|no)\s+20\d{2}/i.test(question);
     const descriptionMatch = question.match(/\bdescri[cç][aã]o\s+(.+?)\s+(?:em|de|no)\s+20\d{2}/i);
     const objectivePayableMatch = objectiveQuestion.match(/^(?:quanto tenho em |qual (?:e o )?total de )?contas a pagar (?:para|pra|do|da|de) (.+?)\??$/)
-      || objectiveQuestion.match(/^quanto (?:tenho )?(?:a pagar|devo) (?:para|pra|ao|a) (.+?)\??$/);
+          || objectiveQuestion.match(/^quanto (?:tenho )?(?:a pagar|devo) (?:para|pra|ao|a) (.+?)\??$/);
+      // Consulta individual de compras por fornecedor
+      const objectivePurchaseSupplierMatch =
+          objectiveQuestion.match(
+              /^quanto comprei (?:da|do|de|na|no|com)\s+(.+?)\s+em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?\??$/
+          );
+
+      if (objectivePurchaseSupplierMatch) {
+          const supplier =
+              objectivePurchaseSupplierMatch[1].trim();
+
+          const matches = getPurchaseSuppliers(ctx)
+              .filter(item =>
+                  normalizeText(item.name) === supplier
+              );
+
+          const total = matches.reduce(
+              (sum, item) => sum + Number(item.amount || 0),
+              0
+          );
+
+          const count = matches.reduce(
+              (sum, item) => sum + Number(item.count || 0),
+              0
+          );
+
+          return res.json({
+              answer: `
+📦 COMPRAS POR FORNECEDOR — ${ctx.periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+Fornecedor
+${matches[0]?.name || supplier}
+
+💰 Total de compras
+${formatCurrency(total)}
+
+📋 Quantidade de lançamentos
+${count}
+
+━━━━━━━━━━━━━━━━━━
+
+🧠 Minha análise
+
+${matches.length
+                      ? 'Esse valor representa as compras de mercadorias registradas para o fornecedor no período, independentemente da forma de pagamento.'
+                      : 'Não foram identificadas compras para esse fornecedor no período.'}
+
+Os valores não representam necessariamente desembolsos realizados no caixa.
+`.trim()
+          });
+      }
     const objectiveSupplierMatch = objectiveQuestion.match(/^(?:quanto (?:gastei|gasto|paguei)|qual (?:foi )?o total de despesas) com (?:a |o )?(.+?) (?:em (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro) de 20\d{2}|em 20\d{2})\??$/);
 
     if (objectivePayableMatch) {

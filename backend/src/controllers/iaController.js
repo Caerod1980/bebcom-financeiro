@@ -7982,19 +7982,31 @@ Esse foi o dia com maior volume financeiro registrado em entradas no período an
     /\btop\s+(?:3|5|10)\b/.test(lower) ||
     lower.includes('maiores')
   ) {
-    if (lower.includes('fornecedor')) {
+      if (lower.includes('fornecedor')) {
+          if (!getPurchaseSuppliers(ctx).length) {
+              return `Não foram identificados fornecedores válidos nos lançamentos de compras de mercadorias do período: ${ctx.periodLabel}.`;
+          }
       return `
 🏆 RANKING DE FORNECEDORES — ${ctx.periodLabel}
 
 ━━━━━━━━━━━━━━━━━━
 
-${formatRanking(ctx.expensesByPerson)}
+${formatRanking(
+    getPurchaseSuppliers(ctx),
+    /\b(?:tres|3)\b/.test(lower) ? 3 :
+        /\b(?:cinco|5)\b/.test(lower) ? 5 :
+            10
+)}
 
 ━━━━━━━━━━━━━━━━━━
 
 🧠 Minha análise
 
-Esse ranking mostra os fornecedores ou pessoas com maior volume de saídas registradas no período.
+Esse ranking apresenta os fornecedores com maior volume financeiro de compras de mercadorias registradas no período, independentemente da forma de pagamento.
+
+Os valores não representam necessariamente desembolsos realizados no caixa.
+
+Compras sem identificação válida do fornecedor não integram esta classificação.
 `.trim();
     }
 
@@ -17248,10 +17260,16 @@ const getPurchaseSuppliers = (ctx) => {
         entry.category === 'compras_mercadorias'
     )
     .forEach((entry) => {
-      const rawName =
-        entry.person ||
-        entry.description ||
-        '';
+        const rawName =
+            [entry.person, entry.description].find((value) => {
+                const normalized = normalizeText(value);
+
+                return (
+                    normalized &&
+                    normalized !== 'nao informado' &&
+                    normalized !== 'sem fornecedor'
+                );
+            }) || '';
 
       const name = String(rawName).trim();
 

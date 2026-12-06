@@ -18913,7 +18913,7 @@ Os valores não representam necessariamente desembolsos realizados no caixa.
       // Consulta individual de pagamentos por fornecedor
       const objectivePaymentSupplierMatch =
           objectiveQuestion.match(
-              /^quanto paguei (?:para|pra|ao|a|com)\s+(?:(?:a|o)\s+)?(.+?)\s+em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?\??$/
+              /^(?:quanto (?:paguei|pagamos)|(?:qual (?:foi|e) o )?total de pagamentos|pagamentos) (?:para|pra|ao|a|com)\s+(?:(?:a|o)\s+)?(.+?)\s+(?:em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|no mes passado|neste mes|nesse mes)\??$/
           );
 
       if (objectivePaymentSupplierMatch) {

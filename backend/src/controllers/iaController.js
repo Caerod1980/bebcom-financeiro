@@ -2373,7 +2373,97 @@ if (invalidSupplierTerms.includes(supplier)) {
 
   return null;
 };
-const buildSupplierPayableAnswer = (ctx, supplierName) => {
+
+
+const getSupplierPayablePeriod = (periodText) => {
+    const period = normalizeText(periodText);
+
+    if (!period) return null;
+
+    const todayParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).formatToParts(new Date());
+
+    const getPart = (type) =>
+        Number(todayParts.find(part => part.type === type)?.value);
+
+    const currentYear = getPart('year');
+    const currentMonth = getPart('month');
+    const currentDay = getPart('day');
+
+    // Próximos dias
+    const nextDaysMatch = period.match(
+        /^nos proximos (\d+) dias$/
+    );
+
+    if (nextDaysMatch) {
+        const days = Number(nextDaysMatch[1]);
+
+        return {
+            start: new Date(Date.UTC(
+                currentYear,
+                currentMonth - 1,
+                currentDay
+            )),
+            end: new Date(Date.UTC(
+                currentYear,
+                currentMonth - 1,
+                currentDay + days - 1,
+                23, 59, 59, 999
+            )),
+            label: `Próximos ${days} dias`,
+        };
+    }
+
+    let month = currentMonth;
+    let year = currentYear;
+
+    // Mês anterior
+    if (period === 'no mes passado') {
+        month -= 1;
+
+        if (month === 0) {
+            month = 12;
+            year -= 1;
+        }
+    } else if (
+        period !== 'neste mes' &&
+        period !== 'nesse mes'
+    ) {
+        // Mês e ano informados explicitamente
+        const monthMatch = period.match(
+            /^em\s+(\w+)(?:\s+de\s+(20\d{2}))?$/
+        );
+
+        if (!monthMatch) return null;
+
+        const detectedMonth = monthNames.find(item =>
+            item.names.includes(monthMatch[1])
+        );
+
+        if (!detectedMonth) return null;
+
+        month = detectedMonth.number;
+
+        if (monthMatch[2]) {
+            year = Number(monthMatch[2]);
+        }
+    }
+
+    return {
+        start: new Date(Date.UTC(year, month - 1, 1)),
+        end: new Date(Date.UTC(
+            year, month, 0, 23, 59, 59, 999
+        )),
+        label: getMonthLabel(month, year),
+    };
+};
+
+
+const buildSupplierPayableAnswer = (ctx, supplierName, payablePeriod = null) => {
   const supplier = normalizeText(supplierName)
   .replace(/^(?:a|o|as|os|ao|aos)\s+/i, '')
   .trim();
@@ -2393,33 +2483,52 @@ const buildSupplierPayableAnswer = (ctx, supplierName) => {
                 );
             }) || '';
 
+
+        const dueDate = new Date(account.dueDate);
+
+        const matchesPeriod =
+            !payablePeriod ||
+            (
+                account.dueDate &&
+                dueDate >= payablePeriod.start &&
+                dueDate <= payablePeriod.end
+            );
+
         return (
             account.type === 'payable' &&
             ['pending', 'overdue'].includes(account.status) &&
-            normalizeText(rawName) === supplier
+            normalizeText(rawName) === supplier &&
+            matchesPeriod
         );
     });
 
 
-  if (accounts.length === 0) {
-    return `
-🏦 CONTAS A PAGAR — ${String(supplierName).toUpperCase()}
+
+    if (accounts.length === 0) {
+        return `
+🏦 CONTAS A PAGAR — ${supplier.toUpperCase()}
+
+📅 Período de vencimento
+${payablePeriod?.label || 'Todos os vencimentos em aberto'}
 
 ━━━━━━━━━━━━━━━━━━
 
-Não encontrei contas a pagar em aberto para este fornecedor.
+💰 Total em aberto
+${formatCurrency(0)}
+
+📋 Quantidade de contas
+0
 
 ━━━━━━━━━━━━━━━━━━
 
-🧠 Minha leitura
+🧠 Minha análise
 
-Pode ser que esse fornecedor esteja cadastrado com outro nome, abreviação, acento diferente ou esteja na descrição em vez do campo Pessoa/Empresa.
-
-🎯 Minha recomendação
-
-Confira o cadastro do fornecedor no contas a pagar ou tente perguntar usando parte do nome.
+${payablePeriod
+                ? 'Não foram identificadas contas pendentes ou vencidas para este fornecedor no período solicitado.'
+                : 'Não foram identificadas contas pendentes ou vencidas para este fornecedor.'}
 `.trim();
-  }
+    }
+
 
   const total = accounts.reduce(
     (acc, item) => acc + Math.abs(Number(item.amount || 0)),
@@ -2441,13 +2550,18 @@ Confira o cadastro do fornecedor no contas a pagar ou tente perguntar usando par
     })
     .join('\n');
 
-  return `
-🏦 CONTAS A PAGAR — ${supplierName.toUpperCase()}
+
+    return `
+🏦 CONTAS A PAGAR — ${supplier.toUpperCase()}
+
+📅 Período de vencimento
+${payablePeriod?.label || 'Todos os vencimentos em aberto'}
 
 ━━━━━━━━━━━━━━━━━━
 
 💰 Total em aberto
 ${formatCurrency(total)}
+
 
 📋 Quantidade de contas
 ${accounts.length}
@@ -18863,12 +18977,13 @@ previousCtx = await buildContext(previousPeriod);
     const isSpecificDescription = /\b(?:descricao|descrição)\s+(.+?)\s+(?:em|de|no)\s+20\d{2}/i.test(question);
     const descriptionMatch = question.match(/\bdescri[cç][aã]o\s+(.+?)\s+(?:em|de|no)\s+20\d{2}/i);
 
+
       const objectivePayableMatch =
           objectiveQuestion.match(
-              /^(?:(?:quais (?:sao )?|listar |liste |mostrar |mostre )(?:as )?|quanto tenho em |qual (?:e o )?total de )?contas a pagar (?:para|pra|do|da|de|ao|a|com) (.+?)\??$/
+              /^(?:(?:quais (?:sao )?|listar |liste |mostrar |mostre )(?:as )?|quanto tenho em |qual (?:e o )?total de )?contas a pagar (?:para|pra|do|da|de|ao|a|com) (.+?)(?:\s+(em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|neste mes|nesse mes|no mes passado|nos proximos \d+ dias))?\??$/
           ) ||
           objectiveQuestion.match(
-              /^quanto (?:tenho )?(?:a pagar|devo) (?:para|pra|ao|a) (.+?)\??$/
+              /^quanto (?:tenho )?(?:a pagar|devo) (?:para|pra|ao|a) (.+?)(?:\s+(em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|neste mes|nesse mes|no mes passado|nos proximos \d+ dias))?\??$/
           );
 
       // Consulta individual de compras por fornecedor
@@ -19139,9 +19254,39 @@ Os valores consideram a data da liquidação financeira e não representam neces
 
     const objectiveSupplierMatch = objectiveQuestion.match(/^(?:quanto (?:gastei|gasto|paguei)|qual (?:foi )?o total de despesas) com (?:a |o )?(.+?) (?:em (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro) de 20\d{2}|em 20\d{2})\??$/);
 
-    if (objectivePayableMatch) {
-      return res.json({ answer: buildSupplierPayableAnswer(ctx, objectivePayableMatch[1].trim()) });
-    }
+
+      if (objectivePayableMatch) {
+          const supplierName =
+              objectivePayableMatch[1].trim();
+
+          const payablePeriod =
+              getSupplierPayablePeriod(objectivePayableMatch[2]);
+
+
+          // Validação do período de vencimento solicitado
+          if (
+              objectivePayableMatch[2] &&
+              (
+                  !payablePeriod ||
+                  !Number.isFinite(payablePeriod.start.getTime()) ||
+                  !Number.isFinite(payablePeriod.end.getTime()) ||
+                  payablePeriod.end < payablePeriod.start
+              )
+          ) {
+              return res.json({
+                  answer: 'O período de vencimento informado é inválido. Informe um mês válido ou uma quantidade positiva de dias.'
+              });
+          }
+
+          return res.json({
+              answer: buildSupplierPayableAnswer(
+                  ctx,
+                  supplierName,
+                  payablePeriod
+              ),
+          });
+      }
+
     if (objectiveTotal && objectiveExpense && descriptionMatch) {
       const term = normalizeText(descriptionMatch[1]);
       const matches = ctx.entries.filter(e => e.type === 'expense' && normalizeText(e.description).includes(term));

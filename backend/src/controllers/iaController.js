@@ -18942,11 +18942,150 @@ Os valores não representam necessariamente desembolsos realizados no caixa.
                   return normalizeText(rawName) === supplier;
               });
 
-          const total = matches.reduce(
+
+          // Recupera as faturas de cartão liquidadas no período
+          const paidCreditCardInvoices = await Account.find({
+              deleted: false,
+              type: 'payable',
+              status: 'paid',
+              category: 'pagamento_fatura_cartao',
+              creditCard: { $ne: null },
+              entryGenerated: true,
+              generatedEntry: { $ne: null },
+              paymentDate: {
+                  $gte: ctx.start,
+                  $lte: ctx.end,
+              },
+              'invoiceItems.0': { $exists: true },
+          }).lean();
+
+          // Identifica os lançamentos efetivos de pagamento das faturas
+          const invoiceCashEntries = new Map(
+              (ctx.cashEntries || [])
+                  .filter(entry =>
+                      entry.type === 'expense' &&
+                      entry.category === 'pagamento_fatura_cartao'
+                  )
+                  .map(entry => [
+                      String(entry._id),
+                      entry,
+                  ])
+          );
+
+          // Mantém somente faturas com liquidação financeira correspondente
+          const settledCreditCardInvoices =
+              paidCreditCardInvoices.filter(invoice => {
+                  const cashEntry = invoiceCashEntries.get(
+                      String(invoice.generatedEntry)
+                  );
+
+                  return Boolean(
+                      cashEntry &&
+                      String(cashEntry.creditCard) ===
+                      String(invoice.creditCard) &&
+                      new Date(cashEntry.date).getTime() ===
+                      new Date(invoice.paymentDate).getTime() &&
+                      Math.round(Number(cashEntry.amount) * 100) ===
+                      Math.round(Number(invoice.amount) * 100)
+                  );
+              });
+
+
+          // Identifica as compras originais vinculadas às faturas liquidadas
+          const sourceEntryIds = [
+              ...new Set(
+                  settledCreditCardInvoices
+                      .flatMap(invoice => invoice.invoiceItems || [])
+                      .filter(item => item.sourceEntry)
+                      .map(item => String(item.sourceEntry))
+              ),
+          ];
+
+          // Recupera as compras independentemente da data de competência
+          const invoiceSourceEntries = sourceEntryIds.length
+              ? await Entry.find({
+                  _id: { $in: sourceEntryIds },
+                  deleted: { $ne: true },
+                  type: 'expense',
+                  paymentMethod: 'credito',
+                  affectsCashFlow: false,
+              }).lean()
+              : [];
+
+          // Organiza as compras originais por identificador
+          const invoiceSourceEntryMap = new Map(
+              invoiceSourceEntries.map(entry => [
+                  String(entry._id),
+                  entry,
+              ])
+          );
+
+
+
+          // Consolida os pagamentos indiretos por fornecedor
+          const indirectPayments = [];
+
+          for (const invoice of settledCreditCardInvoices) {
+              for (const item of invoice.invoiceItems || []) {
+                  const sourceEntry = invoiceSourceEntryMap.get(
+                      String(item.sourceEntry)
+                  );
+
+                  if (!sourceEntry) {
+                      continue;
+                  }
+
+                  if (
+                      String(sourceEntry.creditCard) !==
+                      String(invoice.creditCard)
+                  ) {
+                      continue;
+                  }
+
+                  const rawName =
+                      [sourceEntry.person, sourceEntry.description]
+                          .find(value => {
+                              const normalized = normalizeText(value);
+
+                              return (
+                                  normalized &&
+                                  normalized !== 'nao informado' &&
+                                  normalized !== 'sem fornecedor'
+                              );
+                          }) || '';
+
+                  if (normalizeText(rawName) !== supplier) {
+                      continue;
+                  }
+
+                  indirectPayments.push({
+                      name: rawName,
+                      sourceEntry: String(sourceEntry._id),
+                      invoiceId: String(invoice._id),
+                      paymentDate: invoice.paymentDate,
+                      installmentNumber: item.installmentNumber,
+                      totalInstallments: item.totalInstallments,
+                      amount: Number(item.amount || 0),
+                  });
+              }
+          }
+
+          // Total dos pagamentos diretos
+          const directTotal = matches.reduce(
               (sum, entry) =>
                   sum + Math.abs(Number(entry.amount || 0)),
               0
           );
+
+          // Total dos pagamentos realizados via faturas
+          const indirectTotal = indirectPayments.reduce(
+              (sum, item) => sum + item.amount,
+              0
+          );
+
+          // Total financeiro atribuído ao fornecedor
+          const total = directTotal + indirectTotal;
+
 
           return res.json({
               answer: `
@@ -18955,25 +19094,33 @@ Os valores não representam necessariamente desembolsos realizados no caixa.
 ━━━━━━━━━━━━━━━━━━
 
 Fornecedor
-${matches[0]?.person || matches[0]?.description || supplier}
+${matches[0]?.person || matches[0]?.description || indirectPayments[0]?.name || supplier}
 
 💰 Total de pagamentos
 ${formatCurrency(total)}
 
-📋 Quantidade de lançamentos
-${matches.length}
+━━━━━━━━━━━━━━━━━━
+
+💵 Pagamentos diretos
+${formatCurrency(directTotal)}
+${matches.length} lançamento(s)
+
+💳 Pagamentos via faturas de cartão
+${formatCurrency(indirectTotal)}
+${indirectPayments.length} parcela(s) liquidada(s)
 
 ━━━━━━━━━━━━━━━━━━
 
 🧠 Minha análise
 
-${matches.length
-                      ? 'Esse valor representa as saídas de caixa registradas para o fornecedor no período.'
-                      : 'Não foram identificadas saídas de caixa para esse fornecedor no período.'}
+${matches.length || indirectPayments.length
+                      ? 'Esse valor representa os pagamentos diretos e os pagamentos indiretos atribuídos ao fornecedor por meio de faturas de cartão liquidadas no período.'
+                      : 'Não foram identificados pagamentos diretos ou indiretos para esse fornecedor no período.'}
 
-Os valores não representam necessariamente o total de compras de mercadorias realizadas no período.
+Os valores consideram a data da liquidação financeira e não representam necessariamente o total de compras de mercadorias realizadas no período.
 `.trim()
           });
+
       }
 
     const objectiveSupplierMatch = objectiveQuestion.match(/^(?:quanto (?:gastei|gasto|paguei)|qual (?:foi )?o total de despesas) com (?:a |o )?(.+?) (?:em (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro) de 20\d{2}|em 20\d{2})\??$/);

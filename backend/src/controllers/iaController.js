@@ -6,6 +6,7 @@ const ManagementReport = require('../models/ManagementReport');
 const InventoryBalance = require('../models/InventoryBalance');
 const ExecutiveMemoryEvent = require('../models/ExecutiveMemoryEvent');
 const iaKnowledgeBase = require('../data/iaKnowledgeBase');
+const { getCategoryDefinition } = require('../constants/categories');
 
 let lastIAContext = {
   intent: null,
@@ -22,6 +23,30 @@ const formatCurrency = (value) =>
     style: 'currency',
     currency: 'BRL',
   });
+
+
+// ETAPA 321.3.11 — Nomenclaturas oficiais das saídas de caixa
+const getCashExpenseCategoryLabel = (category) => {
+    const categoryLabels = {
+        compras_mercadorias: 'Compras de mercadorias',
+        funcionarios: 'Funcionários',
+        outras_despesas: 'Outras despesas',
+        amortizacao_emprestimos: 'Amortização de empréstimos',
+        taxas_ifood: 'Taxas iFood',
+        pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
+    };
+
+    return (
+        (Object.prototype.hasOwnProperty.call(categoryLabels, category)
+            ? categoryLabels[category]
+            : null) ||
+        getCategoryDefinition('expense', category)?.label ||
+        String(category || 'Não classificado')
+            .replace(/_/g, ' ')
+            .replace(/^./, (letter) => letter.toUpperCase())
+    );
+};
+
 
 const INVENTORY_REFERENCE_VALUE = 27830;
 
@@ -4111,27 +4136,16 @@ Não trate todas as contas da mesma forma. Priorize vencidos, próximos vencimen
 `.trim();
 };
 
+
 const buildFlowAnswer = (ctx) => {
-    const categoryLabels = {
-        compras_mercadorias: 'Compras de mercadorias',
-        funcionarios: 'Funcionários',
-        outras_despesas: 'Outras despesas',
-        amortizacao_emprestimos: 'Amortização de empréstimos',
-        taxas_ifood: 'Taxas iFood',
-        pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
-    };
+    const topExpenses = (ctx.cashExpenseCategories || [])
+        .slice(0, 3)
+        .map((item, index) => {
+            const label = getCashExpenseCategoryLabel(item.category);
 
-  const topExpenses = (ctx.cashExpenseCategories || [])
-  .slice(0, 3)
-  .map((item, index) => {
-    const label = categoryLabels[item.category] ||
-      String(item.category || 'Não classificado')
-        .replace(/_/g, ' ')
-        .replace(/^./, (letter) => letter.toUpperCase());
-
-    return `${index + 1}. ${label}: ${formatCurrency(item.amount)}`;
-  })
-  .join('\n');
+            return `${index + 1}. ${label}: ${formatCurrency(item.amount)}`;
+        })
+        .join('\n');
 
   const deepQuestions =
   buildDeepDiveQuestions(ctx);
@@ -4238,23 +4252,12 @@ ${
 `.trim();
   };
   
-const buildRelativePeriodAnswer = (ctx) => {
-    const categoryLabels = {
-        compras_mercadorias: 'Compras de mercadorias',
-        funcionarios: 'Funcionários',
-        outras_despesas: 'Outras despesas',
-        amortizacao_emprestimos: 'Amortização de empréstimos',
-        taxas_ifood: 'Taxas iFood',
-        pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
-    };
 
+const buildRelativePeriodAnswer = (ctx) => {
     const topExpenses = (ctx.cashExpenseCategories || [])
         .slice(0, 3)
         .map((item, index) => {
-            const label = categoryLabels[item.category] ||
-                String(item.category || 'Não classificado')
-                    .replace(/_/g, ' ')
-                    .replace(/^./, (letter) => letter.toUpperCase());
+            const label = getCashExpenseCategoryLabel(item.category);
 
             return `${index + 1}. ${label}: ${formatCurrency(item.amount)}`;
         })
@@ -11470,14 +11473,6 @@ const buildAutomaticRecommendations = (ctx) => {
 
     const topExpense = ctx.cashExpenseCategories?.[0];
 
-    const categoryLabels = {
-        compras_mercadorias: 'Compras de mercadorias',
-        funcionarios: 'Funcionários',
-        outras_despesas: 'Outras despesas',
-        amortizacao_emprestimos: 'Amortização de empréstimos',
-        taxas_ifood: 'Taxas iFood',
-        pagamento_fatura_cartao: 'Pagamento de fatura de cartão',
-    };
 
     if (balance < 0) {
         recommendations.push(
@@ -11486,10 +11481,9 @@ const buildAutomaticRecommendations = (ctx) => {
     }
 
     if (topExpense) {
-        const label = categoryLabels[topExpense.category] ||
-            String(topExpense.category || 'Não classificado')
-                .replace(/_/g, ' ')
-                .replace(/^./, (letter) => letter.toUpperCase());
+
+        const label = getCashExpenseCategoryLabel(topExpense.category);
+
 
         recommendations.push(
             `Revisar o maior grupo de saída realizada do período: ${label}, que somou ${formatCurrency(topExpense.amount)}.`

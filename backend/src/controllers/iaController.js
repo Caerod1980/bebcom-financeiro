@@ -19537,6 +19537,85 @@ Os valores consideram a data da liquidação financeira e não representam neces
 
     const objectiveSupplierMatch = objectiveQuestion.match(/^(?:quanto (?:gastei|gasto|paguei)|qual (?:foi )?o total de despesas) com (?:a |o )?(.+?) (?:em (?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro) de 20\d{2}|em 20\d{2})\??$/);
 
+      // ETAPA 8.2.2 — Reconhecimento de consultas ambíguas por fornecedor
+      const objectiveAmbiguousSupplierMatch =
+          objectiveQuestion.match(
+              /^(?:qual (?:foi|e) o total|qual o total|total)\s+(?:(?:da|do|de)\s+)?(.+?)\s+(em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|(?:no|o) mes passado|neste mes|nesse mes)\??$/
+          );
+
+      // ETAPA 8.2.3.1 — Extração do fornecedor e período
+      const ambiguousSupplierName =
+          objectiveAmbiguousSupplierMatch
+              ? normalizeText(objectiveAmbiguousSupplierMatch[1])
+              : null;
+
+      const ambiguousSupplierPeriod =
+          objectiveAmbiguousSupplierMatch
+              ? getSupplierPayablePeriod(
+                  objectiveAmbiguousSupplierMatch[2]
+                      .replace(/^o mes passado$/, 'no mes passado')
+              )
+              : null;
+
+
+      // ETAPA 8.2.3.2 — Confirmação da identidade do fornecedor
+      const ambiguousSupplierIdentity =
+          ambiguousSupplierName && ambiguousSupplierPeriod
+              ? (
+                  getPurchaseSuppliers(ctx).find(
+                      item =>
+                          normalizeText(item.name) ===
+                          ambiguousSupplierName
+                  )?.name ||
+                  (ctx.accounts || [])
+                      .filter(account => account.type === 'payable')
+                      .flatMap(account => [
+                          account.person,
+                          account.description,
+                      ])
+                      .find(
+                          name =>
+                              normalizeText(name) ===
+                              ambiguousSupplierName
+                      ) ||
+                  null
+              )
+              : null;
+
+
+      // ETAPA 8.2.4 — Resposta contextual de esclarecimento
+      if (ambiguousSupplierIdentity && ambiguousSupplierPeriod) {
+          const supplierName = ambiguousSupplierIdentity;
+          const periodLabel = ambiguousSupplierPeriod.label;
+
+          return res.json({
+              answer: `
+🔎 CONSULTA POR FORNECEDOR — ${supplierName.toUpperCase()}
+
+📋 Período
+${periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+Identifiquei o fornecedor e o período solicitado.
+
+Para apresentar o valor correto, preciso saber qual informação você deseja consultar:
+
+1. 💰 Total de compras realizadas.
+2. 💸 Total de pagamentos efetuados.
+3. 📅 Contas a pagar em aberto.
+
+━━━━━━━━━━━━━━━━━━
+
+🧠 Minha análise
+
+Compras, pagamentos e compromissos em aberto representam informações financeiras diferentes.
+
+Qual dessas informações você deseja consultar?
+`.trim()
+          });
+      }
+
 
       if (objectivePayableMatch) {
           const supplierName =

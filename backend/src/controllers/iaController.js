@@ -1574,6 +1574,11 @@ const extractFinancialIntent = (question) => {
         .replace(/de janeiro a maio/g, '')
         .replace(/janeiro a maio/g, '')
         .replace(/\?/g, '')
+        .replace(/\s+em\s+(?:janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?$/i, '')
+        .replace(/\s+(?:no|o)\s+m[eê]s passado$/i, '')
+        .replace(/\s+(?:neste|nesse)\s+m[eê]s$/i, '')
+        .replace(/\s+em\s+20\d{2}$/i, '')
+
         .trim()
         .toLowerCase();
 
@@ -13657,7 +13662,13 @@ Quantidade de lançamentos:
 ${entries.length}
 
 Minha leitura:
-Esse fornecedor possui impacto financeiro relevante dentro das compras de mercadorias.
+
+${entries.length === 0
+          ? 'Não foram encontrados lançamentos de despesas correspondentes ao nome informado no período consultado. Verifique o nome utilizado nos registros financeiros.'
+          : total === 0
+              ? 'Foram encontrados lançamentos correspondentes ao nome informado, mas o valor total registrado é zero.'
+              : 'Esse valor representa o total das despesas identificadas pela descrição informada no período consultado.'}
+
   `.trim();
 };
 

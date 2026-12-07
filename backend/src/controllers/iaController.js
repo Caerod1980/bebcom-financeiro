@@ -2471,18 +2471,19 @@ const buildSupplierPayableAnswer = (ctx, supplierName, payablePeriod = null) => 
   if (!supplier) return null;
 
 
+    // ETAPA 7.4.1.1 — Identificação por pessoa ou descrição
     const accounts = (ctx.accounts || []).filter((account) => {
-        const rawName =
-            [account.person, account.description].find((value) => {
+        const matchesSupplier =
+            [account.person, account.description].some((value) => {
                 const normalized = normalizeText(value);
 
                 return (
                     normalized &&
                     normalized !== 'nao informado' &&
-                    normalized !== 'sem fornecedor'
+                    normalized !== 'sem fornecedor' &&
+                    normalized === supplier
                 );
-            }) || '';
-
+            });
 
         const dueDate = new Date(account.dueDate);
 
@@ -2497,11 +2498,10 @@ const buildSupplierPayableAnswer = (ctx, supplierName, payablePeriod = null) => 
         return (
             account.type === 'payable' &&
             ['pending', 'overdue'].includes(account.status) &&
-            normalizeText(rawName) === supplier &&
+            matchesSupplier &&
             matchesPeriod
         );
     });
-
 
 
     if (accounts.length === 0) {

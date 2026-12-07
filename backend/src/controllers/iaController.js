@@ -19107,10 +19107,11 @@ Os valores não representam necessariamente desembolsos realizados no caixa.
           });
       }
 
-      // Consulta individual de pagamentos por fornecedor
+
+      // ETAPA 8.1.1 — Ampliação do reconhecimento de pagamentos
       const objectivePaymentSupplierMatch =
           objectiveQuestion.match(
-              /^(?:quanto (?:paguei|pagamos)|(?:qual (?:foi|e) o )?total de pagamentos|pagamentos) (?:para|pra|ao|a|com)\s+(?:(?:a|o)\s+)?(.+?)\s+(?:em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|no mes passado|neste mes|nesse mes)\??$/
+              /^(?:quanto (?:paguei|pagamos)|(?:qual (?:foi|e) o )?total de pagamentos|pagamentos) (?:para|pra|ao|a|com)\s+(?:(?:a|o)\s+)?(.+?)\s+(?:em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|(?:no|o) mes passado|neste mes|nesse mes)\??$/
           );
 
       if (objectivePaymentSupplierMatch) {

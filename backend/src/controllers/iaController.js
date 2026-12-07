@@ -2538,22 +2538,64 @@ ${payablePeriod
   const total = accounts.reduce(
     (acc, item) => acc + Math.abs(Number(item.amount || 0)),
     0
-  );
+    );
+
+    // ETAPA 7.4.2.1 — Classificação financeira dos vencimentos
+    const today = getSupplierPayablePeriod(
+        'nos proximos 1 dias'
+    ).start;
+
+    const overdueAccounts = accounts.filter(
+        (account) =>
+            new Date(account.dueDate) < today
+    );
+
+    const upcomingAccounts = accounts.filter(
+        (account) =>
+            new Date(account.dueDate) >= today
+    );
+
+    const overdueTotal = overdueAccounts.reduce(
+        (acc, item) =>
+            acc + Math.abs(Number(item.amount || 0)),
+        0
+    );
+
+    const upcomingTotal = upcomingAccounts.reduce(
+        (acc, item) =>
+            acc + Math.abs(Number(item.amount || 0)),
+        0
+    );
 
   const ordered = [...accounts].sort(
     (a, b) => new Date(a.dueDate) - new Date(b.dueDate)
   );
 
-  const nextDue = ordered[0];
+    // ETAPA 7.4.3 — Próximo vencimento não vencido
+    const nextDue = ordered.find(
+        (account) => new Date(account.dueDate) >= today
+    );
 
-  const list = ordered
-    .slice(0, 10)
-    .map((item, index) => {
-      const date = new Date(item.dueDate).toLocaleDateString('pt-BR');
+    // ETAPA 7.4.2.3 — Identificação individual dos vencimentos
+    const list = ordered
+        .slice(0, 10)
+        .map((item, index) => {
+            const dueDate = new Date(item.dueDate);
 
-      return `${index + 1}. ${date} — ${item.description} — ${formatCurrency(item.amount)}`;
-    })
-    .join('\n');
+            const date = dueDate.toLocaleDateString('pt-BR', {
+                timeZone: 'UTC'
+            });
+
+            const situation =
+                dueDate < today
+                    ? '🔴 Vencida'
+                    : dueDate.getTime() < today.getTime() + 86400000
+                        ? '🟡 Vence hoje'
+                        : '🟢 A vencer';
+
+            return `${index + 1}. ${date} — ${item.description} — ${formatCurrency(item.amount)} — ${situation}`;
+        })
+        .join('\n');
 
 
     return `
@@ -2567,28 +2609,49 @@ ${payablePeriod?.label || 'Todos os vencimentos em aberto'}
 💰 Total em aberto
 ${formatCurrency(total)}
 
+🔴 Contas vencidas
+${formatCurrency(overdueTotal)}
+${overdueAccounts.length} conta(s)
 
-📋 Quantidade de contas
+🟢 Contas a vencer (incluindo hoje)
+${formatCurrency(upcomingTotal)}
+${upcomingAccounts.length} conta(s)
+
+📋 Quantidade total de contas
 ${accounts.length}
 
 📅 Próximo vencimento
-${new Date(nextDue.dueDate).toLocaleDateString('pt-BR')}
+${nextDue
+            ? new Date(nextDue.dueDate).toLocaleDateString('pt-BR', {
+                timeZone: 'UTC'
+            })
+            : 'Nenhum vencimento a partir de hoje no período consultado'}
 
 ━━━━━━━━━━━━━━━━━━
 
 📝 Detalhamento
 
-${list}
+${list}${accounts.length > 10
+            ? `\n\n📌 Exibindo 10 de ${accounts.length} compromissos. Outros ${accounts.length - 10} compromisso(s) estão incluídos nos totais apresentados.`
+            : ''}
 
 ━━━━━━━━━━━━━━━━━━
 
 💡 Minha leitura
 
-Esse fornecedor possui compromissos pendentes e deve ser acompanhado junto com o fluxo previsto de caixa.
+${overdueAccounts.length > 0
+            ? upcomingAccounts.length > 0
+                ? `Este fornecedor possui ${formatCurrency(overdueTotal)} em compromissos vencidos e ${formatCurrency(upcomingTotal)} em compromissos a vencer. A situação exige atenção aos atrasos sem comprometer o planejamento dos próximos pagamentos.`
+                : `Todos os compromissos em aberto deste fornecedor no período consultado estão vencidos, totalizando ${formatCurrency(overdueTotal)}. A regularização desses pagamentos merece atenção prioritária.`
+            : `Não existem compromissos vencidos para este fornecedor no período consultado. O total de ${formatCurrency(upcomingTotal)} deve ser considerado no planejamento financeiro.`}
 
 👉 Próxima ação sugerida
 
-Verifique se os vencimentos estão alinhados com as entradas previstas dos próximos dias.
+${overdueAccounts.length > 0
+            ? upcomingAccounts.length > 0
+                ? 'Avalie a regularização das contas vencidas e reserve recursos para os próximos vencimentos, considerando o fluxo de caixa previsto.'
+                : 'Verifique a disponibilidade de caixa para regularizar os compromissos vencidos e, se necessário, negocie novos prazos com o fornecedor.'
+            : 'Mantenha os pagamentos programados e acompanhe a disponibilidade de caixa nas respectivas datas de vencimento.'}
 `.trim();
 };
 

@@ -19625,6 +19625,21 @@ Os valores consideram a data da liquidação financeira e não representam neces
           const supplierName = ambiguousSupplierIdentity;
           const periodLabel = ambiguousSupplierPeriod.label;
 
+          // ETAPA 8.2.8.1.1 — Geração dinâmica das perguntas sugeridas
+          const suggestedPeriod = periodLabel
+              .replace('/', ' de ')
+              .toLowerCase();
+
+          const suggestedPurchaseQuestion =
+              `Quanto comprei de ${supplierName} em ${suggestedPeriod}?`;
+
+          const suggestedPaymentQuestion =
+              `Quanto paguei para ${supplierName} em ${suggestedPeriod}?`;
+
+          const suggestedPayableQuestion =
+              `Quais são as contas a pagar para ${supplierName} em ${suggestedPeriod}?`;
+
+
           return res.json({
               answer: `
 🔎 CONSULTA POR FORNECEDOR — ${supplierName.toUpperCase()}
@@ -19636,11 +19651,20 @@ ${periodLabel}
 
 Identifiquei o fornecedor e o período solicitado.
 
-Para apresentar o valor correto, preciso saber qual informação você deseja consultar:
 
-1. 💰 Total de compras realizadas.
-2. 💸 Total de pagamentos efetuados.
-3. 📅 Contas a pagar em aberto.
+Para apresentar o valor correto, escolha uma das consultas abaixo:
+
+1. 💰 Compras realizadas
+
+${suggestedPurchaseQuestion}
+
+2. 💸 Pagamentos efetuados
+
+${suggestedPaymentQuestion}
+
+3. 📅 Contas a pagar em aberto
+
+${suggestedPayableQuestion}
 
 ━━━━━━━━━━━━━━━━━━
 
@@ -19648,7 +19672,8 @@ Para apresentar o valor correto, preciso saber qual informação você deseja co
 
 Compras, pagamentos e compromissos em aberto representam informações financeiras diferentes.
 
-Qual dessas informações você deseja consultar?
+Copie e envie a pergunta correspondente à informação que deseja consultar.
+
 `.trim()
           });
       }

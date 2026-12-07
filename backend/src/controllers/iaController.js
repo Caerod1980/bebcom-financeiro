@@ -19559,7 +19559,7 @@ Os valores consideram a data da liquidação financeira e não representam neces
 
 
       // ETAPA 8.2.3.2 — Confirmação da identidade do fornecedor
-      const ambiguousSupplierIdentity =
+      let ambiguousSupplierIdentity =
           ambiguousSupplierName && ambiguousSupplierPeriod
               ? (
                   getPurchaseSuppliers(ctx).find(
@@ -19581,6 +19581,32 @@ Os valores consideram a data da liquidação financeira e não representam neces
                   null
               )
               : null;
+
+
+      // ETAPA 8.2.6.2.1 — Reconhecimento histórico do fornecedor
+      if (
+          ambiguousSupplierName &&
+          ambiguousSupplierPeriod &&
+          !ambiguousSupplierIdentity &&
+          ambiguousSupplierName !== 'nao informado' &&
+          ambiguousSupplierName !== 'sem fornecedor'
+      ) {
+          const historicalSupplierNames = await Entry.distinct(
+              'description',
+              {
+                  deleted: { $ne: true },
+                  type: 'expense',
+                  category: 'compras_mercadorias',
+              }
+          );
+
+          ambiguousSupplierIdentity =
+              historicalSupplierNames.find(
+                  name =>
+                      normalizeText(name) ===
+                      ambiguousSupplierName
+              ) || null;
+      }
 
 
       // ETAPA 8.2.4 — Resposta contextual de esclarecimento

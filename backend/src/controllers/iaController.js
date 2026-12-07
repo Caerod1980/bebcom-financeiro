@@ -2529,7 +2529,12 @@ ${payablePeriod
 `.trim();
     }
 
-
+    // ETAPA 7.4.1 — Nome cadastrado do fornecedor
+    const officialSupplierName =
+        [accounts[0].person, accounts[0].description]
+            .find((value) => normalizeText(value) === supplier)
+            ?.trim() || supplier;
+  
   const total = accounts.reduce(
     (acc, item) => acc + Math.abs(Number(item.amount || 0)),
     0
@@ -2552,7 +2557,7 @@ ${payablePeriod
 
 
     return `
-🏦 CONTAS A PAGAR — ${supplier.toUpperCase()}
+🏦 CONTAS A PAGAR — ${officialSupplierName.toUpperCase()}
 
 📅 Período de vencimento
 ${payablePeriod?.label || 'Todos os vencimentos em aberto'}

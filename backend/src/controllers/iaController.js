@@ -19108,17 +19108,50 @@ Os valores não representam necessariamente desembolsos realizados no caixa.
       }
 
 
-      // ETAPA 8.1.1 — Ampliação do reconhecimento de pagamentos
-      const objectivePaymentSupplierMatch =
+
+      // ETAPA 8.1.2.1 — Reconhecimento da intenção temporal
+      const objectivePaymentDateQuestion =
+          /^(?:quando|em quais datas|em que datas|em que dias) (?:paguei|pagamos)\b/
+              .test(objectiveQuestion);
+
+
+      // ETAPA 8.1.2.5.1 — Reconhecimento do último pagamento
+      const objectiveLastPaymentMatch =
           objectiveQuestion.match(
-              /^(?:quanto (?:paguei|pagamos)|(?:qual (?:foi|e) o )?total de pagamentos|pagamentos) (?:para|pra|ao|a|com)\s+(?:(?:a|o)\s+)?(.+?)\s+(?:em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|(?:no|o) mes passado|neste mes|nesse mes)\??$/
+              /^(?:quando foi o ultimo pagamento|qual foi o ultimo pagamento|quando (?:paguei|pagamos) pela ultima vez) (?:para|pra|ao|a|com)\s+(?:(?:a|o)\s+)?([^?]+?)\??$/
           );
 
-      if (objectivePaymentSupplierMatch) {
-          const supplier =
-              objectivePaymentSupplierMatch[1].trim();
+      const objectivePaymentSupplierMatch =
+          objectiveQuestion.match(
+              /^(?:(?:quanto|quando|em quais datas|em que datas|em que dias) (?:paguei|pagamos)|(?:qual (?:foi|e) o )?total de pagamentos|pagamentos) (?:para|pra|ao|a|com)\s+(?:(?:a|o)\s+)?(.+?)\s+(?:em\s+(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)(?:\s+de\s+20\d{2})?|(?:no|o) mes passado|neste mes|nesse mes)\??$/
+          );
 
-          const matches = (ctx.cashEntries || [])
+
+
+      // ETAPA 8.1.2.5.2 — Consulta do histórico financeiro
+      if (objectivePaymentSupplierMatch || objectiveLastPaymentMatch) {
+          const supplier =
+              (objectiveLastPaymentMatch || objectivePaymentSupplierMatch)[1].trim();
+
+          const paymentDateFilter = objectiveLastPaymentMatch
+              ? {
+                  $lte: getSupplierPayablePeriod('nos proximos 1 dias').end,
+              }
+              : {
+                  $gte: ctx.start,
+                  $lte: ctx.end,
+              };
+
+          const supplierCashEntries = objectiveLastPaymentMatch
+              ? await Entry.find({
+                  deleted: { $ne: true },
+                  type: 'expense',
+                  affectsCashFlow: { $ne: false },
+                  date: paymentDateFilter,
+              }).lean()
+              : (ctx.cashEntries || []);
+
+          const matches = supplierCashEntries
               .filter(entry => {
                   if (entry.type !== 'expense') {
                       return false;
@@ -19150,16 +19183,13 @@ Os valores não representam necessariamente desembolsos realizados no caixa.
               creditCard: { $ne: null },
               entryGenerated: true,
               generatedEntry: { $ne: null },
-              paymentDate: {
-                  $gte: ctx.start,
-                  $lte: ctx.end,
-              },
+              paymentDate: paymentDateFilter,
               'invoiceItems.0': { $exists: true },
           }).lean();
 
           // Identifica os lançamentos efetivos de pagamento das faturas
           const invoiceCashEntries = new Map(
-              (ctx.cashEntries || [])
+              supplierCashEntries
                   .filter(entry =>
                       entry.type === 'expense' &&
                       entry.category === 'pagamento_fatura_cartao'
@@ -19284,6 +19314,190 @@ Os valores não representam necessariamente desembolsos realizados no caixa.
           // Total financeiro atribuído ao fornecedor
           const total = directTotal + indirectTotal;
 
+
+          // ETAPA 8.1.2.2 — Consolidação das datas de liquidação
+          const paymentTimeline = [
+              ...matches.map(entry => ({
+                  date: new Date(entry.date),
+                  amount: Math.abs(Number(entry.amount || 0)),
+                  type: 'direto',
+              })),
+
+              ...indirectPayments.map(item => ({
+                  date: new Date(item.paymentDate),
+                  amount: item.amount,
+                  type: 'fatura_cartao',
+              })),
+          ]
+              .filter(item =>
+                  Number.isFinite(item.date.getTime())
+              )
+              .sort((a, b) => a.date - b.date);
+
+
+          // ETAPA 8.1.2.3 — Agrupamento cronológico dos pagamentos
+          const paymentsByDate = new Map();
+
+          for (const payment of paymentTimeline) {
+              const dateKey =
+                  payment.date.toISOString().slice(0, 10);
+
+              if (!paymentsByDate.has(dateKey)) {
+                  paymentsByDate.set(dateKey, {
+                      date: payment.date,
+                      directTotal: 0,
+                      indirectTotal: 0,
+                      directCount: 0,
+                      indirectCount: 0,
+                      total: 0,
+                  });
+              }
+
+              const dailyPayment = paymentsByDate.get(dateKey);
+
+              if (payment.type === 'direto') {
+                  dailyPayment.directTotal += payment.amount;
+                  dailyPayment.directCount += 1;
+              } else {
+                  dailyPayment.indirectTotal += payment.amount;
+                  dailyPayment.indirectCount += 1;
+              }
+
+              dailyPayment.total += payment.amount;
+          }
+
+          const dailyPayments = Array.from(
+              paymentsByDate.values()
+          );
+
+          // ETAPA 8.1.2.5.4 — Resposta do último pagamento
+          if (objectiveLastPaymentMatch) {
+              const supplierName =
+                  matches[0]?.person ||
+                  matches[0]?.description ||
+                  indirectPayments[0]?.name ||
+                  supplier;
+
+              const lastPayment =
+                  dailyPayments[dailyPayments.length - 1];
+
+              if (!lastPayment) {
+                  return res.json({
+                      answer: `
+📅 ÚLTIMO PAGAMENTO — ${supplierName.toUpperCase()}
+
+━━━━━━━━━━━━━━━━━━
+
+Não foram identificados pagamentos para este fornecedor no histórico financeiro disponível.
+
+━━━━━━━━━━━━━━━━━━
+
+🧠 Minha análise
+
+Não há registros de liquidações financeiras identificados para este fornecedor até a data atual.
+`.trim()
+                  });
+              }
+
+              const lastPaymentDate =
+                  lastPayment.date.toLocaleDateString(
+                      'pt-BR',
+                      { timeZone: 'UTC' }
+                  );
+
+              return res.json({
+                  answer: `
+📅 ÚLTIMO PAGAMENTO — ${supplierName.toUpperCase()}
+
+━━━━━━━━━━━━━━━━━━
+
+📅 Data do último pagamento
+${lastPaymentDate}
+
+💰 Total pago nessa data
+${formatCurrency(lastPayment.total)}
+
+━━━━━━━━━━━━━━━━━━
+
+💵 Pagamentos diretos
+${formatCurrency(lastPayment.directTotal)}
+${lastPayment.directCount} lançamento(s)
+
+💳 Pagamentos via faturas de cartão
+${formatCurrency(lastPayment.indirectTotal)}
+${lastPayment.indirectCount} parcela(s) liquidada(s)
+
+━━━━━━━━━━━━━━━━━━
+
+🧠 Minha análise
+
+Esta é a data mais recente de liquidação financeira identificada para o fornecedor no histórico disponível.
+
+O valor apresentado consolida os pagamentos atribuídos ao fornecedor nessa data, independentemente da competência das compras originais.
+`.trim()
+              });
+          }
+
+          // ETAPA 8.1.2.4 — Resposta temporal dos pagamentos
+          if (objectivePaymentDateQuestion) {
+              const supplierName =
+                  matches[0]?.person ||
+                  matches[0]?.description ||
+                  indirectPayments[0]?.name ||
+                  supplier;
+
+              const paymentDetails = dailyPayments
+                  .map((day, index) => {
+                      const date = day.date.toLocaleDateString(
+                          'pt-BR',
+                          { timeZone: 'UTC' }
+                      );
+
+                      return `${index + 1}. ${date} — ${formatCurrency(day.total)}
+   💵 Diretos: ${formatCurrency(day.directTotal)} — ${day.directCount} lançamento(s)
+   💳 Via faturas: ${formatCurrency(day.indirectTotal)} — ${day.indirectCount} parcela(s)`;
+                  })
+                  .join('\n\n');
+
+              return res.json({
+                  answer: `
+📅 HISTÓRICO DE PAGAMENTOS — ${supplierName.toUpperCase()}
+
+📋 Período
+${ctx.periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+💰 Total pago
+${formatCurrency(total)}
+
+📅 Quantidade de datas com pagamentos
+${dailyPayments.length}
+
+💵 Pagamentos diretos
+${formatCurrency(directTotal)}
+
+💳 Pagamentos via faturas de cartão
+${formatCurrency(indirectTotal)}
+
+━━━━━━━━━━━━━━━━━━
+
+📝 Histórico cronológico
+
+${paymentDetails || 'Não foram identificados pagamentos no período consultado.'}
+
+━━━━━━━━━━━━━━━━━━
+
+🧠 Minha análise
+
+${dailyPayments.length
+                          ? 'O histórico apresenta os pagamentos atribuídos ao fornecedor, agrupados pelas respectivas datas de liquidação financeira.'
+                          : 'Não foram identificadas liquidações financeiras para este fornecedor no período solicitado.'}
+
+As datas apresentadas correspondem aos pagamentos efetivamente registrados, e não necessariamente às datas das compras.
+`.trim()
+              });
+          }
 
           return res.json({
               answer: `

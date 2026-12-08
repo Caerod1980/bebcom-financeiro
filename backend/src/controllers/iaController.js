@@ -1540,7 +1540,7 @@ const extractFinancialIntent = (question) => {
 
   const categoryAliases = [
     { category: 'energia', terms: ['energia', 'cpfl', 'luz'] },
-    { category: 'imposto', terms: ['imposto', 'impostos', 'tributo'] },
+    { category: 'impostos', terms: ['imposto', 'impostos', 'tributo'] },
     { category: 'taxas', terms: ['taxa', 'taxas'] },
     { category: 'funcionarios', terms: ['funcionario', 'funcionário', 'funcionarios', 'funcionários', 'folha', 'salario', 'salário'] },
     { category: 'aluguel', terms: ['aluguel'] },

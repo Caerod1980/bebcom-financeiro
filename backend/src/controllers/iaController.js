@@ -1541,7 +1541,9 @@ const extractFinancialIntent = (question) => {
   const categoryAliases = [
     { category: 'energia', terms: ['energia', 'cpfl', 'luz'] },
     { category: 'impostos', terms: ['imposto', 'impostos', 'tributo'] },
-    { category: 'taxas', terms: ['taxa', 'taxas'] },
+    { category: 'taxas_cartao', terms: ['taxa de cartão', 'taxas de cartão', 'taxa de cartao', 'taxas de cartao'] },
+    { category: 'taxas_mercado_pago', terms: ['taxa mercado pago', 'taxas mercado pago', 'taxa do mercado pago', 'taxas do mercado pago'] },
+    { category: 'taxas_ifood', terms: ['taxa ifood', 'taxas ifood', 'taxa do ifood', 'taxas do ifood'] },
     { category: 'funcionarios', terms: ['funcionario', 'funcionário', 'funcionarios', 'funcionários', 'folha', 'salario', 'salário'] },
     { category: 'aluguel', terms: ['aluguel'] },
     { category: 'emprestimos', terms: ['emprestimo', 'empréstimo', 'emprestimos', 'empréstimos'] },

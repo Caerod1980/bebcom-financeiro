@@ -19049,7 +19049,8 @@ previousCtx = await buildContext(previousPeriod);
     const objectiveQuestion = normalizeText(question);
     const objectiveTotal = /(?:quanto|total|gastei|gasto|despesas?)/.test(objectiveQuestion);
     const objectiveExpense = /(?:gastei|gasto|despesas?|saidas|paguei)/.test(objectiveQuestion);
-    const objectiveCategoryMap = [
+      const objectiveCategoryMap = [
+      { key: 'taxas_cartao', rx: /\btaxas? de cartao\b/ },
       { key: 'funcionarios', rx: /\b(?:funcionarios?|salarios?|folha de pagamento)\b/ },
       { key: 'energia', rx: /\b(?:energia|energia eletrica|luz)\b/ },
       { key: 'compras_mercadorias', rx: /\b(?:compras? de mercadorias?|mercadorias)\b/ },

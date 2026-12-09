@@ -16411,7 +16411,9 @@ if (
   lower.includes('semana teve maior faturamento')
 ) {
 
+
     // ETAPA 4 — RANKING SEMANAL COMERCIAL BEBCOM
+
     const weeks = ctx.month
         ? await(async () => {
             const entries = await getCommercialWeekEntries(
@@ -16435,24 +16437,31 @@ if (
                 date <= end;
                 date.setDate(date.getDate() + 7)
             ) {
+
                 const week = getCommercialWeek(date);
 
                 if (!week) continue;
 
+                
                 const key = formatWeekDate(week.start);
+
 
                 grouped[key] = {
                     label: `${formatWeekDate(week.start)} a ${formatWeekDate(week.end)}`,
                     endDate: week.end,
                     amount: 0,
                     count: 0,
+                    days: new Set(),
                 };
+
             }
+
 
             entries.forEach((entry) => {
                 const week = getCommercialWeek(entry.date);
 
                 if (!week) return;
+
 
                 if (
                     week.month !== ctx.month ||
@@ -16466,20 +16475,27 @@ if (
 
                 const key = formatDate(week.start);
 
+
                 if (!grouped[key]) {
                     grouped[key] = {
                         label: `${formatDate(week.start)} a ${formatDate(week.end)}`,
                         endDate: week.end,
                         amount: 0,
                         count: 0,
+                        days: new Set(),
                     };
                 }
+
 
                 grouped[key].amount += Math.abs(
                     Number(entry.amount || 0)
                 );
 
                 grouped[key].count += 1;
+
+                grouped[key].days.add(
+                    new Date(entry.date).toLocaleDateString('pt-BR')
+                );
             });
 
             const now = new Date();
@@ -16491,10 +16507,12 @@ if (
                     const completedAt = new Date(item.endDate);
                     completedAt.setHours(23, 59, 59, 999);
 
+
                     const isCompleted = completedAt < now;
                     const hasRecords = item.count > 0;
+                    const hasFullCoverage = item.days.size === 7;
 
-                    return isCompleted && hasRecords;
+                    return isCompleted && hasRecords && hasFullCoverage;
                 })
                 .sort((a, b) => b.amount - a.amount);
         })()
@@ -16519,12 +16537,15 @@ if (
             const grouped = {};
             const now = new Date();
 
+
             entries.forEach((entry) => {
                 const week = getCommercialWeek(entry.date);
                 if (!week) return;
 
+
                 const thursday = new Date(week.start);
                 thursday.setDate(thursday.getDate() + 3);
+
 
                 if (thursday < ctx.start || thursday > ctx.end) {
                     return;
@@ -16537,24 +16558,33 @@ if (
 
                 const key = week.start.toLocaleDateString('pt-BR');
 
+
                 if (!grouped[key]) {
                     grouped[key] = {
                         label: `${key} a ${week.end.toLocaleDateString('pt-BR')}`,
                         amount: 0,
                         count: 0,
+                        days: new Set(),
                     };
                 }
+
 
                 grouped[key].amount += Math.abs(
                     Number(entry.amount || 0)
                 );
 
                 grouped[key].count += 1;
+
+                grouped[key].days.add(
+                    new Date(entry.date).toLocaleDateString('pt-BR')
+                );
             });
 
             return Object.values(grouped)
-                .filter((item) => item.count > 0)
+
+                .filter((item) => item.count > 0 && item.days.size === 7)
                 .sort((a, b) => b.amount - a.amount);
+
         })();
 
     if (!weeks.length) {
@@ -16563,20 +16593,24 @@ if (
 
 ━━━━━━━━━━━━━━━━━━
 
-Ainda não existem semanas comerciais concluídas
-com lançamentos de faturamento suficientes
+
+Não existem semanas comerciais elegíveis
 para estabelecer uma classificação neste período.
 
-Semanas em andamento e semanas sem registros
-não participam do ranking.
+São consideradas exclusivamente semanas encerradas,
+integralmente compreendidas no histórico diário disponível
+desde 01/01/2026 e com registros de faturamento nos sete dias.
 
 ━━━━━━━━━━━━━━━━━━
 
 🧠 Minha análise
 
-A classificação será possível quando houver
-pelo menos uma semana comercial encerrada
-com lançamentos registrados.
+A ausência de semanas elegíveis não significa
+ausência de faturamento no período.
+
+Significa que não há semanas que atendam
+a todos os critérios necessários para esta classificação.
+
 `.trim();
     }
 
@@ -16607,8 +16641,14 @@ de segunda-feira a domingo, e identifica o maior ou menor faturamento semanal.
 
 Cada semana pertence ao mês e ao ano que contêm sua quinta-feira.
 
-Foram consideradas exclusivamente semanas já encerradas,
-com lançamentos de faturamento registrados.
+
+Foram consideradas exclusivamente semanas comerciais já encerradas,
+integralmente compreendidas no histórico diário disponível desde 01/01/2026
+e com lançamentos de faturamento registrados nos sete dias da semana.
+
+Semanas em andamento ou com dias sem registros foram excluídas
+para evitar comparações entre períodos com cobertura diferente.
+
 `.trim();
   }
 

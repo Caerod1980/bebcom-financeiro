@@ -1429,10 +1429,10 @@ const getComparisonPeriods = (question) => {
 
   monthNames.forEach((item) => {
     item.names.forEach((name) => {
-      const regex = new RegExp(
-  `\\b${name}\\b\\s*(20\\d{2})?`,
-  'gi'
-   );
+        const regex = new RegExp(
+            `\\b${name}\\b(?:\\s+(?:de\\s+)?(20\\d{2}))?`,
+            'gi'
+        );
 
       let match;
 

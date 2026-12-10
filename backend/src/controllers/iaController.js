@@ -13081,7 +13081,10 @@ const buildTicketComparisonAnswer = (currentCtx, compareCtx) => {
     compareTickets <= 0
   ) {
     return `
-Comparativo de ticket médio entre ${currentCtx.periodLabel} e ${compareCtx.periodLabel}
+📊 COMPARATIVO DE TICKET MÉDIO
+
+Período-base: ${compareCtx.periodLabel}
+Período analisado: ${currentCtx.periodLabel}
 
 Não há dados gerenciais suficientes para comparar ticket médio com segurança.
 
@@ -13122,7 +13125,10 @@ Alimente o Relatório Gerencial dos dois períodos para permitir uma análise co
   }
 
   return `
-Comparativo de Ticket Médio: ${currentCtx.periodLabel} vs ${compareCtx.periodLabel}
+📊 COMPARATIVO DE TICKET MÉDIO
+
+Período-base: ${compareCtx.periodLabel}
+Período analisado: ${currentCtx.periodLabel}
 
 Ticket médio:
 ${compareCtx.periodLabel}: ${formatCurrency(compareTicket)}

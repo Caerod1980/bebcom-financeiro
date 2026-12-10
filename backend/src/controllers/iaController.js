@@ -17736,8 +17736,8 @@ const buildSupplierPurchaseEvolutionAnswer = (
 
 Não identifiquei ${
       mode === 'growth'
-        ? 'crescimento relevante em fornecedores'
-        : 'redução relevante em fornecedores'
+        ? 'aumento nas compras registradas por fornecedor'
+        : 'redução nas compras registradas por fornecedor'
     } no período comparado.
 `.trim();
   }
@@ -17745,8 +17745,8 @@ Não identifiquei ${
   return `
 ${
   mode === 'growth'
-    ? '📈 FORNECEDOR QUE MAIS CRESCEU'
-    : '📉 FORNECEDOR QUE MAIS REDUZIU COMPRAS'
+      ? '📈 FORNECEDOR COM MAIOR AUMENTO DE COMPRAS'
+      : '📉 FORNECEDOR COM MAIOR REDUÇÃO DE COMPRAS'
 } — ${ctx.periodLabel}
 
 ━━━━━━━━━━━━━━━━━━
@@ -17765,7 +17765,7 @@ ${formatCurrency(selected.difference)}
 Variação
 ${
   selected.variation === null
-    ? 'Novo fornecedor no período'
+      ? 'Sem base anterior positiva'
     : formatPercent(selected.variation)
 }
 
@@ -17775,8 +17775,8 @@ ${
 
 ${
   mode === 'growth'
-    ? `Esse foi o fornecedor que mais aumentou o consumo de caixa em compras de mercadorias.`
-    : `Esse foi o fornecedor com maior redução de compras no período comparado.`
+      ? `Esse foi o fornecedor com maior aumento em valor absoluto nas compras de mercadorias registradas entre os períodos comparados.`
+      : `Esse foi o fornecedor com maior redução em valor absoluto nas compras de mercadorias registradas entre os períodos comparados.`
 }
 
 ━━━━━━━━━━━━━━━━━━

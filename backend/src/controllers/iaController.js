@@ -12948,20 +12948,20 @@ Não encontrei dados suficientes em um dos períodos para fazer um comparativo f
 
 Dados encontrados:
 ${currentCtx.periodLabel}:
-• Entradas: ${formatCurrency(currentCtx.totalIncome)}
-• Saídas: ${formatCurrency(currentCtx.totalExpenses)}
-• Saldo: ${formatCurrency(currentCtx.balance)}
+• Entradas financeiras: ${formatCurrency(currentCtx.totalIncome)}
+• Saídas financeiras: ${formatCurrency(currentCtx.totalExpenses)}
+• Resultado dos lançamentos: ${formatCurrency(currentCtx.balance)}
 
 ${compareCtx.periodLabel}:
-• Entradas: ${formatCurrency(compareCtx.totalIncome)}
-• Saídas: ${formatCurrency(compareCtx.totalExpenses)}
-• Saldo: ${formatCurrency(compareCtx.balance)}
+• Entradas financeiras: ${formatCurrency(compareCtx.totalIncome)}
+• Saídas financeiras: ${formatCurrency(compareCtx.totalExpenses)}
+• Resultado dos lançamentos: ${formatCurrency(compareCtx.balance)}
 
 Minha leitura:
-Eu evitaria concluir que o resultado melhorou ou piorou sem lançamentos suficientes nos dois períodos.
+Não é possível concluir que o resultado dos lançamentos melhorou ou piorou sem registros financeiros suficientes nos dois períodos.
 
 Próxima ação sugerida:
-Verifique se entradas, saídas e despesas do período comparado foram lançadas corretamente antes de tomar decisão.
+Verifique se os lançamentos de entradas e saídas financeiras dos dois períodos estão completos antes de tomar decisões com base no comparativo.
     `.trim();
   }
 
@@ -12989,10 +12989,10 @@ Verifique se entradas, saídas e despesas do período comparado foram lançadas 
 
   let resultStatus = '';
 
-  if (crossedFromLossToProfit) {
-    resultStatus = '✅ Saiu de prejuízo para lucro';
-  } else if (crossedFromProfitToLoss) {
-    resultStatus = '⚠️ Saiu de lucro para prejuízo';
+    if (crossedFromLossToProfit) {
+        resultStatus = '✅ Passou de resultado negativo para positivo';
+    } else if (crossedFromProfitToLoss) {
+        resultStatus = '⚠️ Passou de resultado positivo para negativo';
   } else if (resultDifference > 0) {
     resultStatus = `✅ Melhorou ${formatCurrency(resultDifference)}`;
   } else if (resultDifference < 0) {
@@ -13008,29 +13008,29 @@ Verifique se entradas, saídas e despesas do período comparado foram lançadas 
     currentCtx.balance < compareCtx.balance
   ) {
     reading =
-      'A receita cresceu, porém o resultado piorou. Isso indica aumento relevante das despesas, compras ou perda de margem.';
+        'As entradas financeiras aumentaram, porém o resultado dos lançamentos piorou. É necessário avaliar a composição das saídas registradas. A existência de perda de margem deve ser verificada por meio da DRE.';
   } else if (resultDifference > 0) {
-    reading =
-      'O resultado operacional melhorou em relação ao período comparado.';
+      reading =
+          'O resultado dos lançamentos melhorou em relação ao período comparado.';
   } else if (resultDifference < 0) {
-    reading =
-      'O resultado operacional piorou em relação ao período comparado.';
+      reading =
+          'O resultado dos lançamentos piorou em relação ao período comparado.';
   }
 
   return `
 Comparativo: ${currentCtx.periodLabel} vs ${compareCtx.periodLabel}
 
-Receita:
+Entradas financeiras:
 ${compareCtx.periodLabel}: ${formatCurrency(compareCtx.totalIncome)}
 ${currentCtx.periodLabel}: ${formatCurrency(currentCtx.totalIncome)}
 Variação: ${revenueVariation !== null ? `${revenueVariation.toFixed(1)}%` : 'sem base'}
 
-Despesas:
+Saídas financeiras:
 ${compareCtx.periodLabel}: ${formatCurrency(compareCtx.totalExpenses)}
 ${currentCtx.periodLabel}: ${formatCurrency(currentCtx.totalExpenses)}
 Variação: ${expenseVariation !== null ? `${expenseVariation.toFixed(1)}%` : 'sem base'}
 
-Resultado:
+Resultado dos lançamentos:
 ${compareCtx.periodLabel}: ${formatCurrency(compareCtx.balance)}
 ${currentCtx.periodLabel}: ${formatCurrency(currentCtx.balance)}
 

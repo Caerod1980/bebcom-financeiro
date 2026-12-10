@@ -16904,10 +16904,10 @@ const buildExpenseGrowthAnswer = (ctx, previousCtx) => {
     .map((item, index) => {
       const variationText =
         item.variation === null
-          ? 'novo indicador'
+              ? 'Sem base anterior positiva'
           : `${item.variation.toFixed(1)}%`;
 
-      return `${index + 1}. ${item.category}
+        return `${index + 1}. ${getCashExpenseCategoryLabel(item.category)}
 Anterior: ${formatCurrency(item.previous)}
 Atual: ${formatCurrency(item.current)}
 Aumento: ${formatCurrency(item.difference)}

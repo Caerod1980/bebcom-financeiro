@@ -13114,7 +13114,7 @@ Alimente o Relatório Gerencial dos dois períodos para permitir uma análise co
 
   if (currentTicket > compareTicket && currentTickets < compareTickets) {
     reading =
-      'O ticket médio subiu, mas o volume de comandas caiu. Isso indica vendas de maior valor para menos clientes.';
+      'O ticket médio aumentou, enquanto o número de comandas diminuiu. Isso indica maior valor médio por comanda, mas menor volume de comandas registradas.';
   } else if (currentTicket > compareTicket) {
     reading =
       'O ticket médio melhorou em relação ao período comparado, indicando aumento no valor médio por venda.';
@@ -13148,7 +13148,7 @@ Minha leitura:
 ${reading}
 
 Minha sugestão:
-Use esse comparativo para entender se a empresa está crescendo por volume de clientes, por aumento do valor médio de compra, ou por uma combinação dos dois.
+Use esse comparativo para entender se a evolução da receita líquida gerencial está associada à variação do número de comandas, do valor médio por comanda ou de ambos.
   `.trim();
 };
 const getEducationalAnswer = (question) => {

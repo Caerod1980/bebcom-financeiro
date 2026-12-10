@@ -16857,9 +16857,14 @@ A Bebcom evolui melhor quando transforma pressão em ajuste de gestão.
 };
 
 const buildExpenseGrowthAnswer = (ctx, previousCtx) => {
-  if (!previousCtx) {
-    return 'Não encontrei período anterior suficiente para comparar despesas.';
-  }
+
+    if (
+        !ctx.entries?.length ||
+        !previousCtx?.entries?.length
+    ) {
+        return 'Não encontrei registros financeiros suficientes nos períodos analisados para comparar a evolução das despesas.';
+    }
+
 
   const previousMap = new Map(
     (previousCtx.expenseCategories || []).map((item) => [
@@ -16886,7 +16891,13 @@ const buildExpenseGrowthAnswer = (ctx, previousCtx) => {
       };
     })
     .filter((item) => item.difference > 0)
-    .sort((a, b) => b.difference - a.difference);
+        .sort((a, b) => b.difference - a.difference);
+
+
+    if (!items.length) {
+        return `Não identifiquei crescimento das despesas registradas entre ${previousCtx.periodLabel} e ${ctx.periodLabel}.`;
+    }
+
 
   const list = items
     .slice(0, 5)
@@ -16909,7 +16920,7 @@ Variação: ${variationText}`;
 
 ━━━━━━━━━━━━━━━━━━
 
-${list || 'Não identifiquei crescimento de despesas no comparativo.'}
+${list}
 
 ━━━━━━━━━━━━━━━━━━
 

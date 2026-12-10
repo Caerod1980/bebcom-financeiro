@@ -13007,7 +13007,7 @@ Verifique se os lançamentos de entradas e saídas financeiras dos dois período
     resultStatus = 'Estável';
   }
 
-  let reading = 'O comparativo mostra mudança operacional entre os períodos.';
+    let reading = 'O resultado dos lançamentos permaneceu estável entre os períodos.';
 
   if (
     currentCtx.totalIncome > compareCtx.totalIncome &&

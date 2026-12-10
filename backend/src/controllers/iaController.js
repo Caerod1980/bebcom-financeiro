@@ -6966,17 +6966,26 @@ Revise primeiro despesas recorrentes, custos financeiros, folha, taxas e gastos 
   lower.includes('canal mais cresceu') ||
   lower.includes('canal que mais cresceu')
 ) {
-  const results = getGrowthRanking(
-  ctx.incomeByChannel,
-  previousCtx?.incomeByChannel
-).filter((item) => item.variation > 0);
+
+      const comparableResults = getGrowthRanking(
+          ctx.incomeByChannel,
+          previousCtx?.incomeByChannel
+      );
+
+      if (!comparableResults.length) {
+          return 'Não encontrei base suficiente para comparar canais com o período anterior.';
+      }
+
+      const results = comparableResults.filter(
+          (item) => item.variation > 0
+      );
 
 results.sort((a, b) => b.variation - a.variation);
 
 const winner = results[0];
 
   if (!winner) {
-    return 'Nenhum canal apresentou crescimento em relação ao período anterior.';
+      return 'Nenhum dos canais com base comparável apresentou crescimento em relação ao período anterior.';
   }
 
   return buildSimpleEvolutionAnswer({

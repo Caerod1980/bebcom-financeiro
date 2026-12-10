@@ -12947,6 +12947,9 @@ const buildComparisonAnswer = (currentCtx, compareCtx) => {
 Período-base: ${compareCtx.periodLabel}
 Período analisado: ${currentCtx.periodLabel}
 
+Base de dados: lançamentos gerais registrados.
+O resultado corresponde à diferença entre entradas e saídas registradas e não representa lucro ou prejuízo da DRE, fluxo de caixa realizado ou saldo bancário.
+
 Não encontrei dados suficientes em um dos períodos para fazer um comparativo financeiro confiável.
 
 Dados encontrados:
@@ -13025,6 +13028,9 @@ Verifique se os lançamentos de entradas e saídas financeiras dos dois período
 
 Período-base: ${compareCtx.periodLabel}
 Período analisado: ${currentCtx.periodLabel}
+
+Base de dados: lançamentos gerais registrados.
+O resultado corresponde à diferença entre entradas e saídas registradas e não representa lucro ou prejuízo da DRE, fluxo de caixa realizado ou saldo bancário.
 
 Entradas financeiras:
 ${compareCtx.periodLabel}: ${formatCurrency(compareCtx.totalIncome)}

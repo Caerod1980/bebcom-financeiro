@@ -8021,11 +8021,11 @@ if (
   )
 ) {
   return `
-💸 TOTAL DE SAÍDAS — ${ctx.periodLabel}
+💸 TOTAL DE DESPESAS REGISTRADAS — ${ctx.periodLabel}
 
 ━━━━━━━━━━━━━━━━━━
 
-💰 Total pago/lançado
+💰 Total de despesas registradas
 ${formatCurrency(ctx.totalExpenses)}
 
 📋 Quantidade de lançamentos
@@ -8039,7 +8039,7 @@ ${
 
 🧠 Minha análise
 
-Esse valor representa o total de saídas registradas no período analisado.
+Esse valor representa o total de despesas registradas no período analisado, não necessariamente o total de pagamentos efetivamente realizados no caixa.
 `.trim();
 }
 

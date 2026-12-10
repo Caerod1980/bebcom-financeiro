@@ -12953,15 +12953,15 @@ O resultado corresponde à diferença entre entradas e saídas registradas e nã
 Não encontrei dados suficientes em um dos períodos para fazer um comparativo financeiro confiável.
 
 Dados encontrados:
-${currentCtx.periodLabel}:
-• Entradas financeiras: ${formatCurrency(currentCtx.totalIncome)}
-• Saídas financeiras: ${formatCurrency(currentCtx.totalExpenses)}
-• Resultado dos lançamentos: ${formatCurrency(currentCtx.balance)}
-
 ${compareCtx.periodLabel}:
 • Entradas financeiras: ${formatCurrency(compareCtx.totalIncome)}
 • Saídas financeiras: ${formatCurrency(compareCtx.totalExpenses)}
 • Resultado dos lançamentos: ${formatCurrency(compareCtx.balance)}
+
+${currentCtx.periodLabel}:
+• Entradas financeiras: ${formatCurrency(currentCtx.totalIncome)}
+• Saídas financeiras: ${formatCurrency(currentCtx.totalExpenses)}
+• Resultado dos lançamentos: ${formatCurrency(currentCtx.balance)}
 
 Minha leitura:
 Não é possível concluir que o resultado dos lançamentos melhorou ou piorou sem registros financeiros suficientes nos dois períodos.

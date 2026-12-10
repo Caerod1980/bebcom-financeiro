@@ -7166,19 +7166,28 @@ Se o volume caiu mais que o ticket, foque em fluxo, divulgação, recorrência e
   lower.includes('despesa mais cresceu') ||
   lower.includes('despesas mais cresceram')
 ) {
-  const results = getGrowthRanking(
-    ctx.expenseCategories,
-    previousCtx?.expenseCategories,
-    'category'
-  );
 
-  results.sort((a, b) => b.variation - a.variation);
+      const comparableResults = getGrowthRanking(
+          ctx.expenseCategories,
+          previousCtx?.expenseCategories,
+          'category'
+      );
 
-  const winner = results[0];
+      if (!comparableResults.length) {
+          return 'Não encontrei base suficiente para comparar despesas com o período anterior.';
+      }
 
-  if (!winner) {
-    return 'Não encontrei base suficiente para comparar despesas com o período anterior.';
-  }
+      const results = comparableResults.filter(
+          (item) => item.variation > 0
+      );
+
+      results.sort((a, b) => b.variation - a.variation);
+
+      const winner = results[0];
+
+      if (!winner) {
+          return 'Nenhuma das despesas com base comparável apresentou crescimento em relação ao período anterior.';
+      }
 
   return buildSimpleEvolutionAnswer({
     title: '📈 DESPESA QUE MAIS CRESCEU',

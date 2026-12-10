@@ -13089,16 +13089,15 @@ Período analisado: ${currentCtx.periodLabel}
 Não há dados gerenciais suficientes para comparar ticket médio com segurança.
 
 Dados encontrados:
-${currentCtx.periodLabel}:
-• Ticket médio: ${formatCurrency(currentTicket)}
-• Total de comandas: ${currentTickets}
-• Receita líquida gerencial: ${formatCurrency(currentRevenue)}
-
 ${compareCtx.periodLabel}:
 • Ticket médio: ${formatCurrency(compareTicket)}
 • Total de comandas: ${compareTickets}
 • Receita líquida gerencial: ${formatCurrency(compareRevenue)}
 
+${currentCtx.periodLabel}:
+• Ticket médio: ${formatCurrency(currentTicket)}
+• Total de comandas: ${currentTickets}
+• Receita líquida gerencial: ${formatCurrency(currentRevenue)}
 Minha leitura:
 Antes de concluir melhora ou queda no ticket médio, é necessário ter receita líquida e total de comandas lançados nos dois períodos.
 

@@ -9855,7 +9855,7 @@ ${formatCurrency(totalFuture)}
 
 Nem todos os vencimentos possuem a mesma prioridade.
 
-Com o caixa pressionado, eu separaria o que é crítico do que pode ser negociado.
+Para avaliar se existe pressão no caixa, é necessário comparar os vencimentos com a disponibilidade financeira e os recebimentos previstos. Caso os recursos sejam insuficientes, recomendo separar os compromissos críticos daqueles que podem ser negociados.
 
 Prioridade maior deve ir para contas vencidas, fornecedores estratégicos e compromissos que possam gerar juros, bloqueios ou ruptura de abastecimento.
 

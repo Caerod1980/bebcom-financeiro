@@ -17675,9 +17675,13 @@ const buildSupplierPurchaseEvolutionAnswer = (
   previousCtx,
   mode = 'growth'
 ) => {
-  if (!previousCtx) {
-    return 'Não encontrei período anterior suficiente para comparar fornecedores.';
-  }
+
+    if (
+        !ctx.entries?.length ||
+        !previousCtx?.entries?.length
+    ) {
+        return 'Não encontrei registros financeiros suficientes nos períodos analisados para comparar a evolução das compras por fornecedor.';
+    }
 
   const currentSuppliers = getPurchaseSuppliers(ctx);
   const previousSuppliers = getPurchaseSuppliers(previousCtx);

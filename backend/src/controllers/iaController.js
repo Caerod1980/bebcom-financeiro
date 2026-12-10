@@ -12942,7 +12942,10 @@ const buildComparisonAnswer = (currentCtx, compareCtx) => {
 
   if (!currentReliable || !compareReliable) {
     return `
-Comparativo entre ${currentCtx.periodLabel} e ${compareCtx.periodLabel}
+📊 COMPARATIVO FINANCEIRO
+
+Período-base: ${compareCtx.periodLabel}
+Período analisado: ${currentCtx.periodLabel}
 
 Não encontrei dados suficientes em um dos períodos para fazer um comparativo financeiro confiável.
 
@@ -13018,7 +13021,10 @@ Verifique se os lançamentos de entradas e saídas financeiras dos dois período
   }
 
   return `
-Comparativo: ${currentCtx.periodLabel} vs ${compareCtx.periodLabel}
+📊 COMPARATIVO FINANCEIRO
+
+Período-base: ${compareCtx.periodLabel}
+Período analisado: ${currentCtx.periodLabel}
 
 Entradas financeiras:
 ${compareCtx.periodLabel}: ${formatCurrency(compareCtx.totalIncome)}

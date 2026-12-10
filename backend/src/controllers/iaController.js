@@ -16926,13 +16926,13 @@ ${list}
 
 🧠 Minha análise
 
-Aqui estou olhando apenas pressão de custo, não crescimento saudável da operação.
+Esta análise identifica as categorias de despesas registradas que apresentaram os maiores aumentos em valor absoluto entre os períodos comparados.
 
 ━━━━━━━━━━━━━━━━━━
 
 🎯 Minha recomendação
 
-Revise primeiro as despesas que cresceram em valor absoluto, porque elas são as que mais afetam o caixa.
+Priorize a investigação das despesas com maiores aumentos em valor absoluto, verificando sua natureza, recorrência e impacto efetivo no fluxo de caixa.
 `.trim();
 };
 

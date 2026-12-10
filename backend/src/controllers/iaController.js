@@ -12950,7 +12950,11 @@ Período analisado: ${currentCtx.periodLabel}
 Base de dados: lançamentos gerais registrados.
 O resultado corresponde à diferença entre entradas e saídas registradas e não representa lucro ou prejuízo da DRE, fluxo de caixa realizado ou saldo bancário.
 
-Não encontrei dados suficientes em um dos períodos para fazer um comparativo financeiro confiável.
+${!currentReliable && !compareReliable
+            ? 'Não encontrei dados suficientes em ambos os períodos para fazer um comparativo financeiro confiável.'
+            : `Não encontrei dados suficientes em ${!compareReliable ? compareCtx.periodLabel : currentCtx.periodLabel} para fazer um comparativo financeiro confiável.`}
+
+Os valores apresentados correspondem aos lançamentos encontrados. Valores zerados em períodos com dados insuficientes não comprovam ausência de movimentação financeira.
 
 Dados encontrados:
 ${compareCtx.periodLabel}:

@@ -7207,19 +7207,28 @@ if (
   lower.includes('despesas mais cairam') ||
   lower.includes('despesas mais caíram')
 ) {
-  const results = getGrowthRanking(
-    ctx.expenseCategories,
-    previousCtx?.expenseCategories,
-    'category'
-  );
 
-  results.sort((a, b) => a.variation - b.variation);
+    const comparableResults = getGrowthRanking(
+        ctx.expenseCategories,
+        previousCtx?.expenseCategories,
+        'category'
+    );
 
-  const winner = results[0];
+    if (!comparableResults.length) {
+        return 'Não encontrei base suficiente para comparar despesas com o período anterior.';
+    }
 
-  if (!winner) {
-    return 'Não encontrei base suficiente para comparar despesas com o período anterior.';
-  }
+    const results = comparableResults.filter(
+        (item) => item.variation < 0
+    );
+
+    results.sort((a, b) => a.variation - b.variation);
+
+    const winner = results[0];
+
+    if (!winner) {
+        return 'Nenhuma das despesas com base comparável apresentou queda em relação ao período anterior.';
+    }
 
   return buildSimpleEvolutionAnswer({
     title: '📉 DESPESA QUE MAIS CAIU',

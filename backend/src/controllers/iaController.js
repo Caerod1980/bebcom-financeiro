@@ -6996,18 +6996,28 @@ if (
   lower.includes('canal mais caiu') ||
   lower.includes('canal que mais caiu')
 ) {
-  const results = getGrowthRanking(
-    ctx.incomeByChannel,
-    previousCtx?.incomeByChannel
-  );
 
-  results.sort((a, b) => a.variation - b.variation);
+    const comparableResults = getGrowthRanking(
+        ctx.incomeByChannel,
+        previousCtx?.incomeByChannel
+    );
 
-  const winner = results[0];
+    if (!comparableResults.length) {
+        return 'Não encontrei base suficiente para comparar canais com o período anterior.';
+    }
 
-  if (!winner) {
-    return 'Não encontrei base suficiente para comparar canais com o período anterior.';
-  }
+    const results = comparableResults.filter(
+        (item) => item.variation < 0
+    );
+
+    results.sort((a, b) => a.variation - b.variation);
+
+    const winner = results[0];
+
+    if (!winner) {
+        return 'Nenhum dos canais com base comparável apresentou queda em relação ao período anterior.';
+    }
+
 
   return buildSimpleEvolutionAnswer({
     title: '📉 CANAL QUE MAIS CAIU',
@@ -16597,9 +16607,10 @@ if (
 Não existem semanas comerciais elegíveis
 para estabelecer uma classificação neste período.
 
-São consideradas exclusivamente semanas encerradas,
-integralmente compreendidas no histórico diário disponível
-desde 01/01/2026 e com registros de faturamento nos sete dias.
+
+São consideradas exclusivamente semanas comerciais encerradas
+com registros de faturamento nos sete dias da semana.
+
 
 ━━━━━━━━━━━━━━━━━━
 
@@ -16642,9 +16653,10 @@ de segunda-feira a domingo, e identifica o maior ou menor faturamento semanal.
 Cada semana pertence ao mês e ao ano que contêm sua quinta-feira.
 
 
-Foram consideradas exclusivamente semanas comerciais já encerradas,
-integralmente compreendidas no histórico diário disponível desde 01/01/2026
-e com lançamentos de faturamento registrados nos sete dias da semana.
+
+Foram consideradas exclusivamente semanas comerciais encerradas
+com registros de faturamento nos sete dias da semana.
+
 
 Semanas em andamento ou com dias sem registros foram excluídas
 para evitar comparações entre períodos com cobertura diferente.

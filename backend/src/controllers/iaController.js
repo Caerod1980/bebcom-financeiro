@@ -17308,7 +17308,7 @@ const buildExpenseAttentionAnswer = (ctx) => {
 
     if (!topExpense) {
         return `
-🚨 DESPESA QUE MERECE MAIS ATENÇÃO — ${ctx.periodLabel}
+📊 CATEGORIA DE SAÍDA COM MAIOR PESO NAS ENTRADAS — ${ctx.periodLabel}
 
 ━━━━━━━━━━━━━━━━━━
 
@@ -17330,7 +17330,7 @@ Verifique se os lançamentos financeiros do período estão disponíveis antes d
       : 0;
 
   return `
-🚨 DESPESA QUE MERECE MAIS ATENÇÃO — ${ctx.periodLabel}
+📊 CATEGORIA DE SAÍDA COM MAIOR PESO NAS ENTRADAS — ${ctx.periodLabel}
 
 ━━━━━━━━━━━━━━━━━━
 
@@ -17340,19 +17340,22 @@ Valor
 ${formatCurrency(topExpense.amount)}
 
 Representação
-${share.toFixed(1)}% das entradas
+${share.toLocaleString('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1
+})}% das entradas
 
 ━━━━━━━━━━━━━━━━━━
 
 🧠 Minha análise
 
-Essa é a despesa com maior peso no período e, por isso, tem maior impacto sobre o caixa.
+Essa é a categoria de maior valor entre as saídas registradas no período. Sua participação nas entradas ajuda a dimensionar sua relevância financeira, mas não comprova, isoladamente, desperdício, excesso de gastos ou pressão sobre o caixa.
 
 ━━━━━━━━━━━━━━━━━━
 
 🎯 Minha recomendação
 
-Revise primeiro esse grupo, porque pequenas melhorias nele tendem a gerar impacto maior no resultado.
+Avalie a composição dessa categoria, sua necessidade operacional e sua evolução histórica. Identifique oportunidades de melhoria antes de decidir por reduções de gastos, considerando os possíveis efeitos sobre as vendas, o estoque e a operação.
 `.trim();
 };
 
@@ -17493,7 +17496,7 @@ const buildWhereSpendingAnswer = (ctx) => {
 
     if (!top) {
         return `
-💸 MAIOR CENTRO DE GASTO — ${ctx.periodLabel}
+📊 CATEGORIA COM MAIOR PARTICIPAÇÃO NAS DESPESAS — ${ctx.periodLabel}
 
 ━━━━━━━━━━━━━━━━━━
 
@@ -17515,7 +17518,7 @@ Verifique se os lançamentos financeiros do período estão disponíveis antes d
       : 0;
 
   return `
-💸 MAIOR CENTRO DE GASTO — ${ctx.periodLabel}
+📊 CATEGORIA COM MAIOR PARTICIPAÇÃO NAS DESPESAS — ${ctx.periodLabel}
 
 ━━━━━━━━━━━━━━━━━━
 
@@ -17525,19 +17528,22 @@ Valor
 ${formatCurrency(top.amount)}
 
 Participação
-${share.toFixed(1)}% das despesas
+${share.toLocaleString('pt-BR', {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1
+})}% das despesas
 
 ━━━━━━━━━━━━━━━━━━
 
 🧠 Minha análise
 
-É o grupo que mais consome recursos da operação atualmente.
+Essa é a categoria com maior participação nas despesas registradas no período analisado. Essa concentração indica relevância financeira, mas não significa, necessariamente, desperdício ou excesso de gastos.
 
 ━━━━━━━━━━━━━━━━━━
 
 🎯 Minha recomendação
 
-Comece qualquer revisão financeira por esse grupo.
+Avalie a composição dessa categoria e compare sua participação com períodos anteriores. Investigue se essa concentração é compatível com as necessidades da operação antes de definir prioridades de revisão ou redução de gastos.
 `.trim();
 };
 

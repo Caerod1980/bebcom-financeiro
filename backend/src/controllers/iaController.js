@@ -17306,9 +17306,23 @@ Use a melhora do caixa para organizar vencimentos, evitar compras impulsivas e p
 const buildExpenseAttentionAnswer = (ctx) => {
   const topExpense = ctx.expenseCategories?.[0];
 
-  if (!topExpense) {
-    return 'Não encontrei despesas suficientes para apontar a principal atenção.';
-  }
+    if (!topExpense) {
+        return `
+🚨 DESPESA QUE MERECE MAIS ATENÇÃO — ${ctx.periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+Não encontrei categorias de despesas registradas no período consultado.
+
+Os dados disponíveis são insuficientes para identificar a categoria de maior peso nas entradas.
+
+━━━━━━━━━━━━━━━━━━
+
+🎯 Minha recomendação
+
+Verifique se os lançamentos financeiros do período estão disponíveis antes de realizar essa análise.
+`.trim();
+    }
 
   const share =
     ctx.totalIncome > 0

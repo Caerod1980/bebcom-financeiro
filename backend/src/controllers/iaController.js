@@ -19196,7 +19196,39 @@ previousCtx = await buildContext(previousPeriod);
     }
 
     // Prioridade para consultas objetivas, antes das rotinas consultivas.
-    const objectiveQuestion = normalizeText(question);
+      const objectiveQuestion = normalizeText(question);
+      // P047 e P049 — Consulta de vencimentos por intervalo explícito
+      const payableIntervalMatch = objectiveQuestion.match(
+          /^(?:quais (?:sao )?(?:as |os )?)?(?:contas a pagar|vencimentos)\s+(?:de|entre)\s+(\d{1,2})\/(\d{1,2})\/(20\d{2})\s+(?:a|e|ate)\s+(\d{1,2})\/(\d{1,2})\/(20\d{2})\??$/
+      );
+
+      if (payableIntervalMatch) {
+          const [, d1, m1, y1, d2, m2, y2] =
+              payableIntervalMatch.map(Number);
+
+          const start = new Date(y1, m1 - 1, d1);
+          const end = new Date(y2, m2 - 1, d2, 23, 59, 59, 999);
+
+          if (
+              start.getDate() !== d1 ||
+              start.getMonth() !== m1 - 1 ||
+              end.getDate() !== d2 ||
+              end.getMonth() !== m2 - 1 ||
+              end < start
+          ) {
+              return res.json({
+                  answer: 'O intervalo de vencimentos informado é inválido.'
+              });
+          }
+
+          return res.json({
+              answer: buildPayablesDueDateAnswer(ctx, {
+                  label: `${start.toLocaleDateString('pt-BR')} a ${end.toLocaleDateString('pt-BR')}`,
+                  start,
+                  end
+              })
+          });
+      }
     const objectiveTotal = /(?:quanto|total|gastei|gasto|despesas?)/.test(objectiveQuestion);
     const objectiveExpense = /(?:gastei|gasto|despesas?|saidas|paguei)/.test(objectiveQuestion);
       const objectiveCategoryMap = [

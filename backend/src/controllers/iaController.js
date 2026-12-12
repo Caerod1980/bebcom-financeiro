@@ -17487,7 +17487,7 @@ const buildWhereSpendingAnswer = (ctx) => {
       : 0;
 
   return `
-💸 MAIOR CENTRO DE GASTO
+💸 MAIOR CENTRO DE GASTO — ${ctx.periodLabel}
 
 ━━━━━━━━━━━━━━━━━━
 

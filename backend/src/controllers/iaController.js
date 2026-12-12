@@ -2715,7 +2715,7 @@ const getPayableDuePeriodFromQuestion = (question) => {
   ) {
     const start = new Date(startOfToday);
     const end = new Date(endOfToday);
-    end.setDate(end.getDate() + 7);
+    end.setDate(end.getDate() + 6);
 
     return {
       label: 'nos próximos 7 dias',
@@ -3105,7 +3105,7 @@ const buildUpcomingDueAnswer = (ctx, days = 7) => {
   );
 
   const end = new Date(start);
-  end.setDate(end.getDate() + days);
+  end.setDate(end.getDate() + days - 1);
   end.setHours(23, 59, 59, 999);
 
   const accounts = (ctx.accounts || [])
@@ -9797,10 +9797,12 @@ Revise prazo, desconto, bonificações e frequência de compra antes de reduzir 
   !lower.includes('proximos 7 dias') &&
   !lower.includes('próximos 7 dias')
 ) {
-  const today = new Date();
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
 
-  const next7Days = new Date();
-  next7Days.setDate(today.getDate() + 7);
+        const next7Days = new Date(today);
+        next7Days.setDate(today.getDate() + 6);
+        next7Days.setHours(23, 59, 59, 999);
 
   const payables = (currentCtx.accounts || []).filter(
     (account) =>
@@ -21041,7 +21043,7 @@ const isSevenDayPaymentForecast =
               );
 
               const end = new Date(start);
-              end.setDate(end.getDate() + 7);
+              end.setDate(end.getDate() + 6);
               end.setHours(23, 59, 59, 999);
 
               const grouped = new Map();
@@ -21162,7 +21164,7 @@ Acompanhe os vencimentos desses fornecedores e avalie antecipadamente a necessid
               );
 
               const end = new Date(start);
-              end.setDate(end.getDate() + 7);
+              end.setDate(end.getDate() + 6);
               end.setHours(23, 59, 59, 999);
 
               const grouped = new Map();
@@ -21266,7 +21268,7 @@ Acompanhe os vencimentos desse fornecedor e avalie antecipadamente a disponibili
                   today.getDate()
               );
               const end = new Date(start);
-              end.setDate(end.getDate() + 7);
+              end.setDate(end.getDate() + 6);
               end.setHours(23, 59, 59, 999);
 
               const grouped = new Map();

@@ -17491,9 +17491,23 @@ const buildWhereSpendingAnswer = (ctx) => {
   const top =
     ctx.expenseCategories?.[0];
 
-  if (!top) {
-    return 'Não encontrei despesas.';
-  }
+    if (!top) {
+        return `
+💸 MAIOR CENTRO DE GASTO — ${ctx.periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+Não encontrei categorias de despesas registradas no período consultado.
+
+Os dados disponíveis são insuficientes para identificar a categoria com maior participação nas despesas.
+
+━━━━━━━━━━━━━━━━━━
+
+🎯 Minha recomendação
+
+Verifique se os lançamentos financeiros do período estão disponíveis antes de realizar essa análise.
+`.trim();
+    }
 
   const share =
     ctx.totalExpenses > 0

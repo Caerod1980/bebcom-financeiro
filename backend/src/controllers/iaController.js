@@ -17320,7 +17320,7 @@ const buildExpenseAttentionAnswer = (ctx) => {
 
 ━━━━━━━━━━━━━━━━━━
 
-${topExpense.category}
+${getCashExpenseCategoryLabel(topExpense.category)}
 
 Valor
 ${formatCurrency(topExpense.amount)}
@@ -17491,7 +17491,7 @@ const buildWhereSpendingAnswer = (ctx) => {
 
 ━━━━━━━━━━━━━━━━━━
 
-${top.category}
+${getCashExpenseCategoryLabel(top.category)}
 
 Valor
 ${formatCurrency(top.amount)}

@@ -2879,13 +2879,14 @@ const buildGenericPayablesAnswer = (ctx, question) => {
     title = `CONTAS A PAGAR — ${start.toLocaleDateString('pt-BR')}`;
   }
 
-  if (
-    lower.includes('de junho') ||
-    lower.includes('do mes') ||
-    lower.includes('do mês') ||
-    lower.includes('de mes') ||
-    lower.includes('de mês')
-  ) {
+    if (
+        filterMode === 'all' &&
+        (
+            /\b(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/.test(lower) ||
+            lower.includes('do mes') ||
+            lower.includes('de mes')
+        )
+    ) {
     const month = ctx.month || now.getMonth() + 1;
     const year = ctx.year || now.getFullYear();
 

@@ -7983,6 +7983,77 @@ Esse valor representa o total de pagamentos/despesas já lançados no período a
 Se a intenção for contas ainda em aberto, use: "Total de contas a pagar".
 `.trim();
 }
+    // FORMA DE PAGAMENTO — PIX / DINHEIRO / CRÉDITO / DÉBITO
+    const paymentTerms = [
+        'pix',
+        'dinheiro',
+        'credito',
+        'crédito',
+        'debito',
+        'débito',
+        'cartao',
+        'cartão',
+    ];
+
+    const paymentTerm = paymentTerms.find((term) =>
+        lower.includes(normalizeText(term))
+    );
+
+    if (paymentTerm && wantsIncome) {
+        const result = sumGroupedItems(
+            ctx.incomeByPaymentMethod,
+            paymentTerm
+        );
+
+        return `
+💳 RECEBIMENTOS POR FORMA DE PAGAMENTO — ${ctx.periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+Forma de pagamento
+${paymentTerm.toUpperCase()}
+
+💰 Total recebido
+${formatCurrency(result.amount)}
+
+📋 Quantidade de lançamentos
+${result.count}
+
+━━━━━━━━━━━━━━━━━━
+
+🧠 Minha análise
+
+Esse valor representa quanto entrou por essa forma de pagamento no período analisado.
+`.trim();
+    }
+
+    if (paymentTerm && wantsExpense) {
+        const result = sumGroupedItems(
+            ctx.expensesByPaymentMethod,
+            paymentTerm
+        );
+
+        return `
+💳 PAGAMENTOS POR FORMA DE PAGAMENTO — ${ctx.periodLabel}
+
+━━━━━━━━━━━━━━━━━━
+
+Forma de pagamento
+${paymentTerm.toUpperCase()}
+
+💰 Total pago
+${formatCurrency(result.amount)}
+
+📋 Quantidade de lançamentos
+${result.count}
+
+━━━━━━━━━━━━━━━━━━
+
+🧠 Minha análise
+
+Esse valor representa quanto saiu por essa forma de pagamento no período analisado.
+`.trim();
+    }
 
   // TOTAL DE FATURAMENTO / RECEITA / ENTRADAS
   if (
@@ -8053,77 +8124,6 @@ Esse valor representa o total de despesas registradas no período analisado, nã
 `.trim();
 }
 
-  // FORMA DE PAGAMENTO — PIX / DINHEIRO / CRÉDITO / DÉBITO
-  const paymentTerms = [
-    'pix',
-    'dinheiro',
-    'credito',
-    'crédito',
-    'debito',
-    'débito',
-    'cartao',
-    'cartão',
-  ];
-
-  const paymentTerm = paymentTerms.find((term) =>
-    lower.includes(normalizeText(term))
-  );
-
-  if (paymentTerm && wantsIncome) {
-    const result = sumGroupedItems(
-      ctx.incomeByPaymentMethod,
-      paymentTerm
-    );
-
-    return `
-💳 RECEBIMENTOS POR FORMA DE PAGAMENTO — ${ctx.periodLabel}
-
-━━━━━━━━━━━━━━━━━━
-
-Forma de pagamento
-${paymentTerm.toUpperCase()}
-
-💰 Total recebido
-${formatCurrency(result.amount)}
-
-📋 Quantidade de lançamentos
-${result.count}
-
-━━━━━━━━━━━━━━━━━━
-
-🧠 Minha análise
-
-Esse valor representa quanto entrou por essa forma de pagamento no período analisado.
-`.trim();
-  }
-
-  if (paymentTerm && wantsExpense) {
-    const result = sumGroupedItems(
-      ctx.expensesByPaymentMethod,
-      paymentTerm
-    );
-
-    return `
-💳 PAGAMENTOS POR FORMA DE PAGAMENTO — ${ctx.periodLabel}
-
-━━━━━━━━━━━━━━━━━━
-
-Forma de pagamento
-${paymentTerm.toUpperCase()}
-
-💰 Total pago
-${formatCurrency(result.amount)}
-
-📋 Quantidade de lançamentos
-${result.count}
-
-━━━━━━━━━━━━━━━━━━
-
-🧠 Minha análise
-
-Esse valor representa quanto saiu por essa forma de pagamento no período analisado.
-`.trim();
-  }
 
   // CANAL DE VENDA — IFOOD / DELIVERY / LOJA
   const channelTerms = [

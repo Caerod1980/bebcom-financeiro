@@ -22,13 +22,7 @@ const IABebcom = () => {
   const questionInputRef = useRef(null);
   const sendingRef = useRef(false);
   
-  const [messages, setMessages] = useState([
-    {
-      role: 'assistant',
-      content:
-        'Olá, Rodrigo. Eu sou a IA Bebcom, sua consultora gerencial. Posso ajudar a interpretar dados financeiros, fluxo de caixa, ticket médio, desempenho, despesas e estratégias da operação.',
-    },
-  ]);
+  const [messages, setMessages] = useState([]);
 
 
   // MELHORIA 1.3-C — Identifica a conversa atual
@@ -232,13 +226,7 @@ const IABebcom = () => {
   conversationIdRef.current += 1;
   sendingRef.current = false;
 
-    setMessages([
-      {
-        role: 'assistant',
-        content:
-          'Olá, Rodrigo. Eu sou a IA Bebcom, sua consultora gerencial. Posso ajudar a interpretar dados financeiros, fluxo de caixa, ticket médio, desempenho, despesas e estratégias da operação.',
-      },
-    ]);
+    setMessages([]);
 
     setQuestion('');
     setLoading(false);
@@ -319,7 +307,8 @@ const IABebcom = () => {
         </div>
 
         
-          <div className="p-5 space-y-4 min-h-[180px] bg-gray-50">
+              <div className={`space-y-4 bg-gray-50 ${messages.length > 0 || loading ? 'p-5' : 'hidden'
+                  }`}>
 
           {messages.map((message, index) => (
             <div

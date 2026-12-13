@@ -248,7 +248,7 @@ const IABebcom = () => {
 
 
   return (
-    <div className="p-3 sm:p-4 md:p-6">
+      <div className="p-3 sm:p-4 pt-16 sm:pt-16 md:p-6">
      
       {/* MELHORIA VISUAL 1.2 — Cabeçalho compacto */}
       <div className="mb-5">

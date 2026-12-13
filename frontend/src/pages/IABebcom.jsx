@@ -302,7 +302,7 @@ const IABebcom = () => {
 
 
           <p className="text-sm text-gray-600 mt-1">
-            Pergunte sobre finanças, fluxo, ticket médio, operação, marketing e gestão.
+             Transforme seus dados financeiros em inteligência para decisões estratégicas.
           </p>
         </div>
 

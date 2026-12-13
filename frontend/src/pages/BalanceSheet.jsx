@@ -13,6 +13,25 @@ import toast from 'react-hot-toast';
 import { balanceSheetService } from '../services/api';
 import { formatCurrency } from '../utils/formatCurrency';
 
+const NumberInput = ({ label, value, onChange, disabled }) => (
+    <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+            {label}
+        </label>
+
+        <input
+            type="number"
+            step="0.01"
+            min="0"
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            disabled={disabled}
+            className="input-field"
+            placeholder="0,00"
+        />
+    </div>
+);
+
 const BalanceSheet = () => {
     const currentYear = new Date().getFullYear();
 
@@ -253,25 +272,6 @@ const BalanceSheet = () => {
             setSaving(false);
         }
     };
-
-    const NumberInput = ({ label, value, onChange }) => (
-        <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-                {label}
-            </label>
-
-            <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                disabled={saving || !isBalanceSheetReady}
-                className="input-field"
-                placeholder="0,00"
-            />
-        </div>
-    );
 
     const SummaryCard = ({ title, value, icon: Icon }) => (
         <div className="bg-white rounded-2xl p-5 shadow-sm border">
@@ -545,12 +545,12 @@ const BalanceSheet = () => {
                         </div>
 
                         <div className="p-5 space-y-4">
-                            <NumberInput label="Caixa" value={formData.assets.cash} onChange={(value) => handleAssetChange('cash', value)} />
-                            <NumberInput label="Banco" value={formData.assets.bank} onChange={(value) => handleAssetChange('bank', value)} />
-                            <NumberInput label="Estoque" value={formData.assets.inventory} onChange={(value) => handleAssetChange('inventory', value)} />
-                            <NumberInput label="Contas a Receber" value={formData.assets.receivables} onChange={(value) => handleAssetChange('receivables', value)} />
-                            <NumberInput label="Equipamentos / Imobilizado" value={formData.assets.equipment} onChange={(value) => handleAssetChange('equipment', value)} />
-                            <NumberInput label="Outros Ativos" value={formData.assets.otherAssets} onChange={(value) => handleAssetChange('otherAssets', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Caixa" value={formData.assets.cash} onChange={(value) => handleAssetChange('cash', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Banco" value={formData.assets.bank} onChange={(value) => handleAssetChange('bank', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Estoque" value={formData.assets.inventory} onChange={(value) => handleAssetChange('inventory', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Contas a Receber" value={formData.assets.receivables} onChange={(value) => handleAssetChange('receivables', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Equipamentos / Imobilizado" value={formData.assets.equipment} onChange={(value) => handleAssetChange('equipment', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Outros Ativos" value={formData.assets.otherAssets} onChange={(value) => handleAssetChange('otherAssets', value)} />
                         </div>
                     </div>
 
@@ -566,11 +566,11 @@ const BalanceSheet = () => {
                         </div>
 
                         <div className="p-5 space-y-4">
-                            <NumberInput label="Empréstimos / Financiamentos" value={formData.liabilities.loans} onChange={(value) => handleLiabilityChange('loans', value)} />
-                            <NumberInput label="Fornecedores a Pagar" value={formData.liabilities.suppliers} onChange={(value) => handleLiabilityChange('suppliers', value)} />
-                            <NumberInput label="Impostos a Pagar" value={formData.liabilities.taxes} onChange={(value) => handleLiabilityChange('taxes', value)} />
-                            <NumberInput label="Contas Fixas a Pagar" value={formData.liabilities.fixedBills} onChange={(value) => handleLiabilityChange('fixedBills', value)} />
-                            <NumberInput label="Outros Passivos" value={formData.liabilities.otherLiabilities} onChange={(value) => handleLiabilityChange('otherLiabilities', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Empréstimos / Financiamentos" value={formData.liabilities.loans} onChange={(value) => handleLiabilityChange('loans', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Fornecedores a Pagar" value={formData.liabilities.suppliers} onChange={(value) => handleLiabilityChange('suppliers', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Impostos a Pagar" value={formData.liabilities.taxes} onChange={(value) => handleLiabilityChange('taxes', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Contas Fixas a Pagar" value={formData.liabilities.fixedBills} onChange={(value) => handleLiabilityChange('fixedBills', value)} />
+                            <NumberInput disabled={saving || !isBalanceSheetReady} label="Outros Passivos" value={formData.liabilities.otherLiabilities} onChange={(value) => handleLiabilityChange('otherLiabilities', value)} />
                         </div>
                     </div>
                 </div>

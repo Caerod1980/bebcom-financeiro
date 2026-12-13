@@ -20302,23 +20302,46 @@ ${(() => {
                           maximumFractionDigits: 1
                       })}%`;
 
-                      let interpretacao;
+                  // Alteração 19.1 — Interpretação das variações financeiras
+                  let interpretacao;
 
-                      if (variacaoEntradas > variacaoSaidas && diferencaResultado > 0) {
+                  if (variacaoEntradas > variacaoSaidas && diferencaResultado > 0) {
+                      if (variacaoEntradas < 0) {
                           interpretacao =
-                              'As entradas cresceram proporcionalmente mais que as saídas, ' +
-                              'favorecendo o resultado financeiro. Isso indica uma evolução ' +
-                              'positiva na relação entre entradas e desembolsos, mas ainda ' +
-                              'não comprova maior lucratividade nem sustentabilidade futura.';
-                      } else if (variacaoEntradas < variacaoSaidas) {
+                              'As saídas diminuíram proporcionalmente mais que as entradas, ';
+                      } else if (variacaoSaidas < 0) {
                           interpretacao =
-                              'As saídas cresceram proporcionalmente mais que as entradas, ' +
-                              'indicando pressão sobre a relação financeira da operação.';
+                              'As entradas não diminuíram e as saídas foram reduzidas, ';
                       } else {
                           interpretacao =
-                              'A evolução das entradas e saídas deve ser acompanhada ' +
-                              'em conjunto com o resultado financeiro e os compromissos futuros.';
+                              'As entradas cresceram proporcionalmente mais que as saídas, ';
                       }
+
+                      interpretacao +=
+                          'favorecendo o resultado financeiro. Isso indica uma evolução ' +
+                          'positiva na relação entre entradas e desembolsos, mas ainda ' +
+                          'não comprova maior lucratividade nem sustentabilidade futura.';
+
+                  } else if (variacaoEntradas < variacaoSaidas) {
+                      if (variacaoSaidas <= 0) {
+                          interpretacao =
+                              'As entradas diminuíram proporcionalmente mais que as saídas, ';
+                      } else if (variacaoEntradas < 0) {
+                          interpretacao =
+                              'As entradas diminuíram enquanto as saídas aumentaram, ';
+                      } else {
+                          interpretacao =
+                              'As saídas cresceram proporcionalmente mais que as entradas, ';
+                      }
+
+                      interpretacao +=
+                          'indicando pressão sobre a relação financeira da operação.';
+
+                  } else {
+                      interpretacao =
+                          'A evolução das entradas e saídas deve ser acompanhada ' +
+                          'em conjunto com o resultado financeiro e os compromissos futuros.';
+                  }
 
                       return (
                           '📊 ANÁLISE DO CRESCIMENTO\n\n' +

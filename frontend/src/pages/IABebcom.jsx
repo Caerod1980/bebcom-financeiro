@@ -371,10 +371,10 @@ const IABebcom = () => {
         </div>
 
         
-        <div
-          ref={messagesContainerRef}
-          className="p-5 space-y-4 min-h-[180px] max-h-[520px] overflow-y-auto bg-gray-50"
-        >
+              <div
+                  ref={messagesContainerRef}
+                  className="p-5 space-y-4 min-h-[180px] bg-gray-50"
+              >
 
           {messages.map((message, index) => (
             <div

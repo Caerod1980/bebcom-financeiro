@@ -16979,19 +16979,29 @@ Para identificar o que mais cresceu ou caiu, preciso comparar o período atual c
 `.trim();
   }
 
- const makeCategoryItems = (currentList = [], previousList = [], prefix = '') => {
-  return currentList.map((currentItem) => {
-    const previousItem = previousList.find(
-      (item) => item.category === currentItem.category
-    );
+    // P056 — Considera as categorias dos dois períodos
+    const makeCategoryItems = (currentList = [], previousList = [], prefix = '') => {
+        const categories = [...new Set([
+            ...currentList.map((item) => item.category),
+            ...previousList.map((item) => item.category),
+        ])];
 
-    return {
-      name: `${prefix}${currentItem.category}`,
-      current: Number(currentItem.amount || 0),
-      previous: Number(previousItem?.amount || 0),
+        return categories.map((category) => {
+            const currentItem = currentList.find(
+                (item) => item.category === category
+            );
+
+            const previousItem = previousList.find(
+                (item) => item.category === category
+            );
+
+            return {
+                name: `${prefix}${category}`,
+                current: Number(currentItem?.amount || 0),
+                previous: Number(previousItem?.amount || 0),
+            };
+        });
     };
-  });
-};
 
 const currentItems = [
   {

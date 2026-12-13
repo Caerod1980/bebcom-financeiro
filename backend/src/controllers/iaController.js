@@ -21666,12 +21666,14 @@ if (isRiskRadarQuestion) {
   });
 }
 
-      const historicalTrendAnswer = comparisonPeriods
-          ? null
-          : await buildHistoricalTrendPointAnswer(
-              question,
-              temporalCtx
-          );
+      // Alteração 20.1 — Preserva a intenção de plano de recuperação
+      const historicalTrendAnswer =
+          comparisonPeriods || isRecoveryPlanQuestion
+              ? null
+              : await buildHistoricalTrendPointAnswer(
+                  question,
+                  temporalCtx
+              );
 
 if (historicalTrendAnswer) {
   return res.json({

@@ -10548,13 +10548,13 @@ Se a causa for compras, preserve caixa, revise estoque e compre apenas itens de 
 `.trim();
 };
 
+// Alteração 21.1 — Alinhamento ao corte temporal
 const buildTrendForecastAnswer = (
-  ctx,
-  previousCtx
+    ctx,
+    previousCtx,
+    period
 ) => {
-  const now = new Date();
-
-  const currentDay = now.getDate();
+    const currentDay = new Date(period.end).getDate();
 
   const totalDaysInMonth =
     new Date(
@@ -21612,13 +21612,42 @@ if (isRootCauseQuestion) {
   });
 }
 
-if (isTrendForecastQuestion) {
+      if (isTrendForecastQuestion) {
 
-  const trendAnswer =
-    buildTrendForecastAnswer(
-      ctx,
-      previousCtx
-    );
+          // Alteração 21.2 — Comparação com o mês anterior completo
+          const forecastPreviousDate = new Date(
+              ctx.year,
+              ctx.month - 2,
+              1
+          );
+
+          const forecastPreviousYear =
+              forecastPreviousDate.getFullYear();
+
+          const forecastPreviousMonth =
+              forecastPreviousDate.getMonth() + 1;
+
+          const forecastPreviousCtx = await buildContext({
+              month: forecastPreviousMonth,
+              year: forecastPreviousYear,
+              start: forecastPreviousDate,
+              end: new Date(
+                  forecastPreviousYear,
+                  forecastPreviousMonth,
+                  0,
+                  23,
+                  59,
+                  59,
+                  999
+              ),
+          });
+
+          const trendAnswer =
+              buildTrendForecastAnswer(
+                  ctx,
+                  forecastPreviousCtx,
+                  period
+              );
 
   updateExecutiveContext({
     intent: 'trend_forecast',

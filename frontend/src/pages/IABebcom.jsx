@@ -1,5 +1,5 @@
 import { iaService } from '../services/api';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Bot,
   Send,
@@ -34,23 +34,10 @@ const IABebcom = () => {
     },
   ]);
 
-  
-  // MELHORIA 1.3-A — Rolagem automática da conversa
-  const messagesContainerRef = useRef(null);
 
   // MELHORIA 1.3-C — Identifica a conversa atual
   const conversationIdRef = useRef(0);
-
-  useEffect(() => {
-    const container = messagesContainerRef.current;
-
-    if (container) {
-      container.scrollTop = container.scrollHeight;
-    }
-  }, [messages, loading]);
-
-
-  
+ 
   
   // MELHORIA 1.4-B — Sugestões organizadas por assunto
   const suggestions = [
@@ -371,10 +358,7 @@ const IABebcom = () => {
         </div>
 
         
-              <div
-                  ref={messagesContainerRef}
-                  className="p-5 space-y-4 min-h-[180px] bg-gray-50"
-              >
+          <div className="p-5 space-y-4 min-h-[180px] bg-gray-50">
 
           {messages.map((message, index) => (
             <div

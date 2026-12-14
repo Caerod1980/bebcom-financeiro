@@ -194,7 +194,44 @@ useEffect(() => {
 
     const response = await accountService.getAll(filters);
 
-    setAccounts(response.data.accounts || []);
+      const loadedAccounts = response.data.accounts || [];
+
+      const statusOrder = {
+          overdue: 0,
+          pending: 1,
+          paid: 2,
+          cancelled: 3,
+      };
+
+      const sortedPayables = loadedAccounts
+          .filter((account) => account.type === 'payable')
+          .sort((a, b) => {
+              const priorityA = statusOrder[a.status] ?? 4;
+              const priorityB = statusOrder[b.status] ?? 4;
+
+              if (priorityA !== priorityB) {
+                  return priorityA - priorityB;
+              }
+
+              if (a.status === 'paid' && b.status === 'paid') {
+                  return (
+                      new Date(b.paymentDate || b.dueDate) -
+                      new Date(a.paymentDate || a.dueDate)
+                  );
+              }
+
+              return new Date(a.dueDate) - new Date(b.dueDate);
+          });
+
+      let payableIndex = 0;
+
+      setAccounts(
+          loadedAccounts.map((account) =>
+              account.type === 'payable'
+                  ? sortedPayables[payableIndex++]
+                  : account
+          )
+      );
     setSummary(response.data.summary || {});
   } catch (error) {
     toast.error('Erro ao carregar contas');

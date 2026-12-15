@@ -1,4 +1,5 @@
 const Entry = require('../models/Entry');
+const Account = require('../models/Account');
 const MonthlyClosing = require('../models/MonthlyClosing');
 const crypto = require('crypto');
 
@@ -17,6 +18,200 @@ const hasEntriesInMonth = async (month, year) => {
   });
 
   return count > 0;
+};
+
+const getMonthlyCreditCardInvoices = async (month, year) => {
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
+    const endDate = new Date(Date.UTC(year, month, 1));
+
+    return Account.find({
+        type: 'payable',
+        category: 'pagamento_fatura_cartao',
+        dueDate: { $gte: startDate, $lt: endDate },
+        status: { $in: ['pending', 'overdue', 'paid'] },
+        deleted: false,
+    })
+        .select('_id creditCard dueDate status amount invoiceItems')
+        .lean();
+};
+
+const getMonthlyCreditCardSourceEntries = async (invoices) => {
+    const sourceEntryIds = [
+        ...new Set(
+            invoices.flatMap((invoice) =>
+                (invoice.invoiceItems || [])
+                    .map((item) => item.sourceEntry)
+                    .filter(Boolean)
+                    .map((id) => String(id))
+            )
+        ),
+    ];
+
+    if (sourceEntryIds.length === 0) {
+        return new Map();
+    }
+
+    const sourceEntries = await Entry.find({
+        _id: { $in: sourceEntryIds },
+        type: 'expense',
+        paymentMethod: 'credito',
+        affectsCashFlow: false,
+        deleted: false,
+    })
+        .select(
+            '_id description category dreGroup costCenter amount date creditCard'
+        )
+        .lean();
+
+    return new Map(
+        sourceEntries.map((entry) => [
+            String(entry._id),
+            entry,
+        ])
+    );
+};
+
+const getMonthlyCreditCardInstallments = async (month, year) => {
+    const invoices = await getMonthlyCreditCardInvoices(month, year);
+
+    const sourceEntries =
+        await getMonthlyCreditCardSourceEntries(invoices);
+
+    const installments = [];
+    const processedInstallments = new Set();
+
+    for (const invoice of invoices) {
+        if (
+            !Array.isArray(invoice.invoiceItems) ||
+            invoice.invoiceItems.length === 0
+        ) {
+            throw new Error(
+                `Fatura sem parcelas: ${invoice._id}`
+            );
+        }
+
+        let invoiceTotalCents = 0;
+
+        for (const item of invoice.invoiceItems) {
+            const sourceEntryId = String(item.sourceEntry);
+            const sourceEntry = sourceEntries.get(sourceEntryId);
+
+            if (
+                !sourceEntry ||
+                !invoice.creditCard ||
+                !sourceEntry.creditCard ||
+                String(sourceEntry.creditCard) !==
+                String(invoice.creditCard)
+            ) {
+                throw new Error(
+                    `Vínculo inválido na fatura ${invoice._id}`
+                );
+            }
+
+            const installmentNumber = item.installmentNumber;
+            const totalInstallments = item.totalInstallments;
+            const amount = item.amount;
+
+            if (
+                !Number.isInteger(installmentNumber) ||
+                !Number.isInteger(totalInstallments) ||
+                installmentNumber < 1 ||
+                totalInstallments < 1 ||
+                totalInstallments > 120 ||
+                installmentNumber > totalInstallments ||
+                !Number.isFinite(amount) ||
+                amount <= 0 ||
+                amount !== Math.round(amount * 100) / 100
+            ) {
+                throw new Error(
+                    `Parcela inválida na fatura ${invoice._id}`
+                );
+            }
+
+            const installmentKey =
+                `${sourceEntryId}:${installmentNumber}`;
+
+            if (processedInstallments.has(installmentKey)) {
+                throw new Error(
+                    `Parcela duplicada: ${installmentKey}`
+                );
+            }
+
+            processedInstallments.add(installmentKey);
+
+            invoiceTotalCents += Math.round(amount * 100);
+
+            installments.push({
+                _id: installmentKey,
+                sourceEntry: sourceEntryId,
+                invoiceId: invoice._id,
+                creditCard: invoice.creditCard,
+                type: 'expense',
+                description: sourceEntry.description,
+                category: sourceEntry.category,
+                dreGroup: sourceEntry.dreGroup,
+                costCenter: sourceEntry.costCenter,
+                amount,
+                date: invoice.dueDate,
+                purchaseDate: sourceEntry.date,
+                purchaseAmount: sourceEntry.amount,
+                installmentNumber,
+                totalInstallments,
+                invoiceStatus: invoice.status,
+                paymentMethod: 'credito',
+                affectsCashFlow: false,
+                origemDados: 'parcela_cartao',
+            });
+        }
+
+        if (
+            !Number.isFinite(invoice.amount) ||
+            invoiceTotalCents !== Math.round(invoice.amount * 100)
+        ) {
+            throw new Error(
+                `Divergência no total da fatura ${invoice._id}`
+            );
+        }
+    }
+
+    return installments;
+};
+
+const getMonthlyManagerialEntries = async (month, year) => {
+    const startDate = new Date(Date.UTC(year, month - 1, 1));
+    const endDate = new Date(Date.UTC(year, month, 1));
+
+    const entries = await Entry.find({
+        date: { $gte: startDate, $lt: endDate },
+        deleted: false,
+    }).lean();
+
+    const installments =
+        await getMonthlyCreditCardInstallments(month, year);
+
+    const managerialEntries = entries.filter((entry) => {
+        const isCreditCardPurchase =
+            entry.type === 'expense' &&
+            entry.paymentMethod === 'credito' &&
+            entry.affectsCashFlow === false &&
+            Boolean(entry.creditCard);
+
+        if (
+            isCreditCardPurchase &&
+            entry.creditCardInvoicesGenerated !== true
+        ) {
+            throw new Error(
+                `Compra no cartão sem geração confirmada de parcelas: ${entry._id}`
+            );
+        }
+
+        return !isCreditCardPurchase;
+    });
+
+    return [
+        ...managerialEntries,
+        ...installments,
+    ];
 };
 
 const calculateDRE = async (month, year) => {
@@ -53,7 +248,11 @@ const calculateDRE = async (month, year) => {
     deleted: false,
   });
 
-  const dre = {
+    return buildDREFromEntries(month, year, entries, closing);
+};
+
+const buildDREFromEntries = (month, year, entries, closing = null) => {
+    const dre = {
     month,
     year,
     receitaBruta: 0,
@@ -200,6 +399,30 @@ const calculateDRE = async (month, year) => {
 };
 
   return dre;
+};
+
+const calculateManagerialDRE = async (month, year) => {
+    const entries = await getMonthlyManagerialEntries(month, year);
+
+    const calculationEntries = entries.filter((entry) => {
+        if (entry.dreGroup === 'movimentacoes_financeiras') {
+            return entry.affectsCashFlow !== false;
+        }
+
+        return true;
+    });
+
+    const dre = buildDREFromEntries(
+        month,
+        year,
+        calculationEntries
+    );
+
+    return {
+        ...dre,
+        origemDados: 'calculo_gerencial_atual',
+        metodologia: 'parcelas_por_vencimento',
+    };
 };
 
 const saveMonthlyClosing = async (month, year, dre, userId, auditInfo = {}) => {
@@ -740,11 +963,12 @@ const calculateAnnualDRE = async (year) => {
 };
 
 module.exports = {
-  calculateDRE,
-  calculateAnnualDRE,
-  saveMonthlyClosing,
-  getTopExpenseCategories,
-  getQuickSummary,
-  hasEntriesInMonth,
-  isMonthClosed,
+    calculateDRE,
+    calculateManagerialDRE,
+    calculateAnnualDRE,
+    saveMonthlyClosing,
+    getTopExpenseCategories,
+    getQuickSummary,
+    hasEntriesInMonth,
+    isMonthClosed,
 };

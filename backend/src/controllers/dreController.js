@@ -42,7 +42,15 @@ const getMonthlyDRE = async (req, res) => {
       return res.status(400).json({ error: validation.error });
     }
     
-    const dre = await dreService.calculateDRE(validation.month, validation.year);
+      const dre = req.query.metodologia === 'gerencial'
+          ? await dreService.calculateManagerialDRE(
+              validation.month,
+              validation.year
+          )
+          : await dreService.calculateDRE(
+              validation.month,
+              validation.year
+          );
     res.json(dre);
   } catch (error) {
     console.error('Erro ao calcular DRE:', error);

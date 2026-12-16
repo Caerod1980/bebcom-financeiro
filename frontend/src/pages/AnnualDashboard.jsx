@@ -53,7 +53,10 @@ const AnnualDashboard = () => {
         try {
             setLoading(true);
 
-            const response = await dreService.getYearSummary(year);
+            const response = await dreService.getYearSummary(
+                year,
+                'gerencial'
+            );
 
             if (requestId !== annualRequestIdRef.current) return;
 
@@ -206,10 +209,63 @@ const AnnualDashboard = () => {
     value: item.total,
   }));
 
-  const handleExportAnnualPDF = () => {
-    if (!data || !annual) return;
+    const handleExportAnnualPDF = async () => {
 
-    const doc = new jsPDF('p', 'mm', 'a4');
+        let officialData;
+
+        try {
+            const response = await dreService.getYearSummary(
+                year,
+                'competencia'
+            );
+
+            officialData = response.data;
+
+            if (!officialData?.annualDRE) {
+                throw new Error('Dados oficiais indisponíveis.');
+            }
+        } catch (error) {
+            console.error('Erro ao consultar DRE anual oficial:', error);
+            toast.error('Não foi possível gerar o PDF anual oficial.');
+            return;
+        }
+
+        const data = officialData;
+        const annual = data.annualDRE;
+        const percentuais = data.percentuais || {};
+
+        const movimentacoesFinanceirasAnuais =
+            annual.movimentacoesFinanceiras;
+
+        const possuiMovimentacoesFinanceirasAnuais =
+            Number.isFinite(movimentacoesFinanceirasAnuais?.entradas) &&
+            Number.isFinite(movimentacoesFinanceirasAnuais?.saidas) &&
+            Number.isFinite(movimentacoesFinanceirasAnuais?.saldo) &&
+            movimentacoesFinanceirasAnuais.entradas >= 0 &&
+            movimentacoesFinanceirasAnuais.saidas >= 0 &&
+            Math.round(movimentacoesFinanceirasAnuais.entradas * 100) -
+            Math.round(movimentacoesFinanceirasAnuais.saidas * 100) ===
+            Math.round(movimentacoesFinanceirasAnuais.saldo * 100);
+
+        const coberturaMovimentacoesFinanceiras =
+            data.patrimonialPreview?.coberturaMovimentacoesFinanceiras;
+
+        const mesesComDados =
+            coberturaMovimentacoesFinanceiras?.mesesComDados;
+
+        const mesesSemDados =
+            coberturaMovimentacoesFinanceiras?.mesesSemDados;
+
+        const possuiCoberturaFinanceiraValida =
+            Array.isArray(mesesComDados) &&
+            Array.isArray(mesesSemDados) &&
+            mesesComDados.length + mesesSemDados.length === 12 &&
+            [...mesesComDados, ...mesesSemDados].every(
+                (mes) => Number.isInteger(mes) && mes >= 1 && mes <= 12
+            ) &&
+            new Set([...mesesComDados, ...mesesSemDados]).size === 12;
+
+        const doc = new jsPDF('p', 'mm', 'a4');
     const emittedAt = new Date().toLocaleString('pt-BR');
 
     doc.setFont('helvetica', 'bold');
@@ -507,12 +563,12 @@ const AnnualDashboard = () => {
       icon: DollarSign,
     },
     {
-      title: 'Lucro Líquido Anual',
+      title: 'Resultado Gerencial Anual',
       value: formatCurrency(annual.lucroLiquido || 0),
       icon: Wallet,
     },
     {
-      title: 'Margem Líquida',
+      title: 'Margem Gerencial',
       value: formatPercent(percentuais.margemLiquida),
       icon: TrendingUp,
     },
@@ -564,7 +620,7 @@ const AnnualDashboard = () => {
           </h1>
 
           <p className="text-sm text-gray-600 mt-1">
-            DRE consolidada anual da Bebidas & Companhia
+             Análise gerencial anual — parcelas de cartão por mês de vencimento
           </p>
         </div>
 
@@ -620,7 +676,7 @@ const AnnualDashboard = () => {
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
         <div className="bg-white rounded-2xl p-5 shadow-sm border">
           <h2 className="text-lg font-semibold mb-4">
-            Receita x Lucro x Despesas
+           Receita x Resultado Gerencial x Despesas
           </h2>
 
           <ResponsiveContainer width="100%" height={320}>
@@ -631,14 +687,14 @@ const AnnualDashboard = () => {
               <Tooltip formatter={(value) => formatCurrency(value)} />
               <Bar dataKey="receita" name="Receita" radius={[8, 8, 0, 0]} />
               <Bar dataKey="despesas" name="Despesas" radius={[8, 8, 0, 0]} />
-              <Bar dataKey="lucro" name="Lucro" radius={[8, 8, 0, 0]} />
+              <Bar dataKey="lucro" name="Resultado Gerencial" radius={[8, 8, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
 
         <div className="bg-white rounded-2xl p-5 shadow-sm border">
           <h2 className="text-lg font-semibold mb-4">
-            Evolução do Lucro Líquido
+           Evolução do Resultado Gerencial
           </h2>
 
           <ResponsiveContainer width="100%" height={320}>
@@ -647,7 +703,7 @@ const AnnualDashboard = () => {
               <XAxis dataKey="name" />
               <YAxis />
               <Tooltip formatter={(value) => formatCurrency(value)} />
-              <Line type="monotone" dataKey="lucro" name="Lucro" strokeWidth={3} />
+              <Line type="monotone" dataKey="lucro" name="Resultado Gerencial" strokeWidth={3} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -744,7 +800,7 @@ const AnnualDashboard = () => {
               </div>
 
               <p className="text-gray-600 mt-2">
-                Lucro: {formatCurrency(bestMonth.lucroLiquido)}
+               Resultado: {formatCurrency(bestMonth.lucroLiquido)}
               </p>
             </>
           ) : (
@@ -764,7 +820,7 @@ const AnnualDashboard = () => {
               </div>
 
               <p className="text-gray-600 mt-2">
-                Lucro: {formatCurrency(worstMonth.lucroLiquido)}
+               Resultado: {formatCurrency(worstMonth.lucroLiquido)}
               </p>
             </>
           ) : (
@@ -776,7 +832,7 @@ const AnnualDashboard = () => {
       <div className="bg-white rounded-2xl shadow-sm border overflow-hidden mb-6">
         <div className="bg-gradient-to-r from-amber-100 to-orange-100 px-6 py-5">
           <h2 className="text-xl font-bold text-gray-900">
-            DRE Consolidada Anual
+           Demonstrativo Gerencial Anual
           </h2>
 
           <p className="text-sm text-gray-600 mt-1">
@@ -810,7 +866,7 @@ const AnnualDashboard = () => {
           <DreLine label="Outras Despesas" value={annual.outrasDespesas} />
 
           <DreLine
-            label="Resultado Líquido do Exercício"
+            label="Resultado Gerencial do Exercício"
             value={annual.lucroLiquido}
             percent={percentuais.margemLiquida || '0.00'}
             bold
@@ -825,7 +881,7 @@ const AnnualDashboard = () => {
         </h2>
 
         <p className="text-sm text-gray-600 mb-4">
-          Movimentações apresentadas separadamente do resultado da DRE.
+         Movimentações apresentadas separadamente do resultado gerencial.
         </p>
 
         {possuiMovimentacoesFinanceirasAnuais &&

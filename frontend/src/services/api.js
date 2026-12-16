@@ -165,8 +165,13 @@ export const dreService = {
   compareMonths: (month1, year1, month2, year2) => 
     api.get('/dre/compare', { params: { month1, year1, month2, year2 } }),
   
-  getYearSummary: (year) => 
-    api.get('/dre/year-summary', { params: { year } }),
+    getYearSummary: (year, metodologia = 'competencia') =>
+        api.get('/dre/year-summary', {
+            params: {
+                year,
+                metodologia,
+            },
+        }),
 };
 // ============================================
 // BALANCE SHEET SERVICES

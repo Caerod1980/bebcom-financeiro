@@ -133,7 +133,7 @@ const getDashboard = async (req, res) => {
       return res.status(400).json({ error: validation.error });
     }
     
-        const dre = await dreService.calculateDRE(validation.month, validation.year);
+      const dre = await dreService.calculateManagerialDRE(validation.month, validation.year);
 
     // EVOLUÇÃO DA RECEITA — Faturamento bruto semanal real
       const daysInMonth = new Date(Date.UTC(
@@ -194,17 +194,41 @@ const dailyRevenue = Array.from(
       prevYear--;
     }
     
-    const prevDre = await dreService.calculateDRE(prevMonth, prevYear);
+      const prevDre = await dreService.calculateManagerialDRE(prevMonth, prevYear);
     
-    // Get top expense categories
-      const {
-          ranking: topExpenses,
-          origemDados: origemTopExpenses,
-      } = await dreService.getTopExpenseCategories(
-          validation.month,
-          validation.year,
-          true
-      );
+      // Ranking gerencial de despesas
+      const expenseItems = [
+          ...(dre.details?.deducoesItems || []),
+          ...(dre.details?.cmvItems || []),
+          ...(dre.details?.despesasOperacionaisItems || []),
+          ...(dre.details?.despesasFinanceirasItems || []),
+          ...(dre.details?.outrasDespesasItems || []),
+      ];
+
+      const expensesByCategory = new Map();
+
+      for (const entry of expenseItems) {
+          if (entry.type !== 'expense') continue;
+
+          const category = entry.category;
+
+          const current = expensesByCategory.get(category) || {
+              _id: category,
+              total: 0,
+              count: 0,
+          };
+
+          current.total += Math.abs(Number(entry.amount || 0));
+          current.count += 1;
+
+          expensesByCategory.set(category, current);
+      }
+
+      const topExpenses = [...expensesByCategory.values()]
+          .sort((a, b) => b.total - a.total)
+          .slice(0, 5);
+
+      const origemTopExpenses = dre.origemDados;
     
     // ⭐ CALCULAR VARIAÇÕES COM SEGURANÇA (sem divisão por zero)
     const revenueVariation = calculateVariation(dre.receitaLiquida, prevDre.receitaLiquida);

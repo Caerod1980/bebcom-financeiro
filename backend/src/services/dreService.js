@@ -762,8 +762,42 @@ const buildCategoriesSnapshot = (dre) => {
     };
 };
 
-const calculateAnnualDRE = async (year) => {
+const aggregateManagerialExpenses = (items, field) => {
+    const grouped = new Map();
+
+    for (const item of items) {
+        const key = item[field] || 'nao_informado';
+
+        const current = grouped.get(key) || {
+            _id: key,
+            total: 0,
+            count: 0,
+        };
+
+        current.total += Math.round(
+            Math.abs(Number(item.amount || 0)) * 100
+        );
+
+        current.count += 1;
+
+        grouped.set(key, current);
+    }
+
+    return [...grouped.values()]
+        .map((item) => ({
+            ...item,
+            total: item.total / 100,
+        }))
+        .sort((a, b) => b.total - a.total);
+};
+
+const calculateAnnualDRE = async (
+    year,
+    metodologia = 'competencia'
+) => {
     const months = [];
+    const processedAnnualInstallments = new Set();
+    const annualManagerialExpenseItems = [];
 
     const coberturaMovimentacoesFinanceiras = {
         mesesComDados: [],
@@ -793,7 +827,43 @@ const calculateAnnualDRE = async (year) => {
   };
 
   for (let month = 1; month <= 12; month++) {
-    const dre = await calculateDRE(month, year);
+      const dre = metodologia === 'gerencial'
+          ? await calculateManagerialDRE(month, year)
+          : await calculateDRE(month, year);
+
+      if (metodologia === 'gerencial') {
+          const monthlyItems = Object.values(
+              dre.details || {}
+          ).flat();
+
+          const monthlyExpenseItems = [
+              ...(dre.details?.deducoesItems || []),
+              ...(dre.details?.cmvItems || []),
+              ...(dre.details?.despesasOperacionaisItems || []),
+              ...(dre.details?.despesasFinanceirasItems || []),
+              ...(dre.details?.outrasDespesasItems || []),
+          ].filter((item) => item.type === 'expense');
+
+          annualManagerialExpenseItems.push(
+              ...monthlyExpenseItems
+          );
+
+          for (const item of monthlyItems) {
+              if (item.origemDados !== 'parcela_cartao') {
+                  continue;
+              }
+
+              const installmentKey = String(item._id);
+
+              if (processedAnnualInstallments.has(installmentKey)) {
+                  throw new Error(
+                      `Parcela duplicada no exercício ${year}: ${installmentKey}`
+                  );
+              }
+
+              processedAnnualInstallments.add(installmentKey);
+          }
+      }
 
     months.push({
       month,
@@ -858,43 +928,55 @@ const calculateAnnualDRE = async (year) => {
     const startDate = new Date(Date.UTC(year, 0, 1));
     const endDate = new Date(Date.UTC(year + 1, 0, 1));
 
-    const expensesByCategory = await Entry.aggregate([
-        {
-            $match: {
-                date: { $gte: startDate, $lt: endDate },
-                type: 'expense',
-                dreGroup: { $ne: 'movimentacoes_financeiras' },
-                deleted: false,
-            },
-        },
-    {
-      $group: {
-        _id: '$category',
-        total: { $sum: { $abs: '$amount' } },
-        count: { $sum: 1 },
-      },
-    },
-    { $sort: { total: -1 } },
-  ]);
+    const expensesByCategory =
+        metodologia === 'gerencial'
+            ? aggregateManagerialExpenses(
+                annualManagerialExpenseItems,
+                'category'
+            )
+            : await Entry.aggregate([
+                {
+                    $match: {
+                        date: { $gte: startDate, $lt: endDate },
+                        type: 'expense',
+                        dreGroup: { $ne: 'movimentacoes_financeiras' },
+                        deleted: false,
+                    },
+                },
+                {
+                    $group: {
+                        _id: '$category',
+                        total: { $sum: { $abs: '$amount' } },
+                        count: { $sum: 1 },
+                    },
+                },
+                { $sort: { total: -1 } },
+            ]);
 
-    const expensesByCostCenter = await Entry.aggregate([
-        {
-            $match: {
-                date: { $gte: startDate, $lt: endDate },
-                type: 'expense',
-                dreGroup: { $ne: 'movimentacoes_financeiras' },
-                deleted: false,
-            },
-        },
-    {
-      $group: {
-        _id: '$costCenter',
-        total: { $sum: { $abs: '$amount' } },
-        count: { $sum: 1 },
-      },
-    },
-    { $sort: { total: -1 } },
-  ]);
+    const expensesByCostCenter =
+        metodologia === 'gerencial'
+            ? aggregateManagerialExpenses(
+                annualManagerialExpenseItems,
+                'costCenter'
+            )
+            : await Entry.aggregate([
+                {
+                    $match: {
+                        date: { $gte: startDate, $lt: endDate },
+                        type: 'expense',
+                        dreGroup: { $ne: 'movimentacoes_financeiras' },
+                        deleted: false,
+                    },
+                },
+                {
+                    $group: {
+                        _id: '$costCenter',
+                        total: { $sum: { $abs: '$amount' } },
+                        count: { $sum: 1 },
+                    },
+                },
+                { $sort: { total: -1 } },
+            ]);
 
   const emprestimos = await Entry.aggregate([
     {
@@ -941,8 +1023,14 @@ const calculateAnnualDRE = async (year) => {
       expensesByCategory,
       expensesByCostCenter,
       origemAgregacoesAnuais: {
-          expensesByCategory: 'lancamentos_atuais',
-          expensesByCostCenter: 'lancamentos_atuais',
+          expensesByCategory:
+              metodologia === 'gerencial'
+                  ? 'calculo_gerencial_atual'
+                  : 'lancamentos_atuais',
+          expensesByCostCenter:
+              metodologia === 'gerencial'
+                  ? 'calculo_gerencial_atual'
+                  : 'lancamentos_atuais',
           emprestimosPagosNoAno: 'lancamentos_atuais',
       },
       patrimonialPreview: {

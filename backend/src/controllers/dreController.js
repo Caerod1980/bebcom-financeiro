@@ -322,7 +322,12 @@ const getYearSummary = async (req, res) => {
       return res.status(400).json({ error: 'Ano inválido.' });
     }
 
-    const annualSummary = await dreService.calculateAnnualDRE(parsedYear);
+      const annualSummary = await dreService.calculateAnnualDRE(
+          parsedYear,
+          req.query.metodologia === 'gerencial'
+              ? 'gerencial'
+              : 'competencia'
+      );
 
     res.json(annualSummary);
   } catch (error) {

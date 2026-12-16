@@ -135,16 +135,22 @@ export const entryService = {
 // DRE SERVICES
 // ============================================
 export const dreService = {
-  getMonthly: (month, year) => {
-    const parsedMonth = parseInt(month);
-    const parsedYear = parseInt(year);
-    
-    if (isNaN(parsedMonth) || parsedMonth < 1 || parsedMonth > 12) {
-      return Promise.reject(new Error('Mês inválido'));
-    }
-    
-    return api.get('/dre/monthly', { params: { month: parsedMonth, year: parsedYear } });
-  },
+    getMonthly: (month, year, metodologia = 'competencia') => {
+        const parsedMonth = parseInt(month);
+        const parsedYear = parseInt(year);
+
+        if (isNaN(parsedMonth) || parsedMonth < 1 || parsedMonth > 12) {
+            return Promise.reject(new Error('Mês inválido'));
+        }
+
+        return api.get('/dre/monthly', {
+            params: {
+                month: parsedMonth,
+                year: parsedYear,
+                metodologia,
+            },
+        });
+    },
   
   closeMonth: (month, year) => {
     const parsedMonth = parseInt(month);

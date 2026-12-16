@@ -14,6 +14,17 @@ const DreMonthly = () => {
     const [dreLoadedPeriod, setDreLoadedPeriod] = useState(null);
     const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
     const [selectedYear, setSelectedYear] = useState(new Date().getFullYear());
+    const [metodologia, setMetodologia] = useState('competencia');
+
+    const isGerencial = metodologia === 'gerencial';
+
+    const tituloDemonstrativo = isGerencial
+        ? 'Demonstrativo Gerencial Mensal'
+        : 'Demonstração do Resultado do Exercício';
+
+    const labelResultado = isGerencial
+        ? 'Resultado Gerencial do Período'
+        : 'Resultado Líquido do Período';
 
     const dreRequestIdRef = useRef(0);
 
@@ -33,6 +44,7 @@ const DreMonthly = () => {
         snapshot_fechamento: 'Dados históricos do fechamento mensal.',
         recalculado_sem_snapshot: 'Mês fechado sem snapshot histórico. Valores recalculados a partir dos lançamentos atuais.',
         calculo_atual: 'Demonstrativo calculado a partir dos lançamentos atuais.',
+        calculo_gerencial_atual: 'Demonstrativo gerencial calculado a partir dos lançamentos atuais, considerando as parcelas de cartão pelo mês de vencimento, independentemente do pagamento da fatura.',
     };
 
     const descricaoOrigemDRE =
@@ -45,9 +57,9 @@ const DreMonthly = () => {
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
   ];
 
-  useEffect(() => {
-    loadDRE();
-  }, [selectedMonth, selectedYear]);
+    useEffect(() => {
+        loadDRE();
+    }, [selectedMonth, selectedYear, metodologia]);
 
     const loadDRE = async () => {
         const requestId = ++dreRequestIdRef.current;
@@ -55,7 +67,11 @@ const DreMonthly = () => {
         try {
             setLoading(true);
 
-            const response = await dreService.getMonthly(selectedMonth, selectedYear);
+            const response = await dreService.getMonthly(
+                selectedMonth,
+                selectedYear,
+                metodologia
+            );
 
             if (requestId !== dreRequestIdRef.current) return;
 
@@ -63,6 +79,7 @@ const DreMonthly = () => {
             setDreLoadedPeriod({
                 month: selectedMonth,
                 year: selectedYear,
+                metodologia,
             });
         } catch (error) {
             if (requestId !== dreRequestIdRef.current) return;
@@ -78,8 +95,15 @@ const DreMonthly = () => {
         }
     };
 
-  const handleCloseMonth = async () => {
-    if (!confirm('Tem certeza que deseja fechar este mês? Esta ação será definitiva.')) return;
+    const handleCloseMonth = async () => {
+        if (metodologia !== 'competencia') {
+            toast.error('O fechamento mensal está disponível somente na visão por competência.');
+            return;
+        }
+
+        if (loading || closing || !possuiDREPeriodoAtual || dre?.closed) return;
+
+        if (!confirm('Tem certeza que deseja fechar este mês? Esta ação será definitiva.')) return;
 
     try {
       setClosing(true);
@@ -97,7 +121,7 @@ const DreMonthly = () => {
     if (!dre) return [];
 
     return [
-      ['DEMONSTRAÇÃO DO RESULTADO DO EXERCÍCIO', '', ''],
+      [tituloDemonstrativo.toUpperCase(), '', ''],
       ['Empresa', 'Bebidas & Companhia', ''],
       ['Período', `${months[selectedMonth - 1]} de ${selectedYear}`, ''],
       ['Origem dos Dados', descricaoOrigemDRE, ''],
@@ -113,7 +137,7 @@ const DreMonthly = () => {
       ['(-) Despesas Financeiras', dre.despesasFinanceiras, ''],
       ['Outras Receitas', dre.outrasReceitas, ''],
       ['Outras Despesas', dre.outrasDespesas, ''],
-          ['Resultado Líquido do Período', dre.lucroLiquido, `${dre.percentuais?.margemLiquida || '0.00'}%`],
+          [labelResultado, dre.lucroLiquido, `${dre.percentuais?.margemLiquida || '0.00'}%`],
           ['', '', ''],
           ['Movimentações Financeiras — Fora do Resultado Econômico', '', ''],
           ...(possuiMovimentacoesFinanceiras
@@ -159,7 +183,7 @@ const DreMonthly = () => {
                   e: { r: row, c: 2 },
               });
           } else if (
-              label === 'DEMONSTRAÇÃO DO RESULTADO DO EXERCÍCIO' ||
+              label === tituloDemonstrativo.toUpperCase() ||
               label === 'Movimentações Financeiras — Fora do Resultado Econômico' ||
               label === 'Informações financeiras indisponíveis ou inconsistentes para este período.' ||
               label === 'Essas movimentações não integram o resultado econômico do período.' ||
@@ -175,12 +199,12 @@ const DreMonthly = () => {
       worksheet['!merges'] = merges;
 
       const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(workbook, worksheet, 'DRE Mensal');
+      XLSX.utils.book_append_sheet(workbook, worksheet, isGerencial ? 'Gerencial Mensal' : 'DRE Mensal');
 
-    XLSX.writeFile(
-      workbook,
-      `DRE_Bebidas_e_Companhia_${months[selectedMonth - 1]}_${selectedYear}.xlsx`
-    );
+      XLSX.writeFile(
+          workbook,
+          `${isGerencial ? 'Demonstrativo_Gerencial' : 'DRE'}_Bebidas_e_Companhia_${months[selectedMonth - 1]}_${selectedYear}.xlsx`
+      );
 
     toast.success('Excel exportado com sucesso!');
   };
@@ -197,7 +221,7 @@ const DreMonthly = () => {
     doc.text('Bebidas & Companhia', 105, 18, { align: 'center' });
 
     doc.setFontSize(13);
-    doc.text('Demonstração do Resultado do Exercício', 105, 27, { align: 'center' });
+    doc.text(tituloDemonstrativo, 105, 27, { align: 'center' });
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
@@ -222,7 +246,7 @@ const DreMonthly = () => {
       ['(-) Despesas Financeiras', formatCurrency(dre.despesasFinanceiras), '-'],
       ['Outras Receitas', formatCurrency(dre.outrasReceitas), '-'],
       ['Outras Despesas', formatCurrency(dre.outrasDespesas), '-'],
-      ['Resultado Líquido do Período', formatCurrency(dre.lucroLiquido), `${dre.percentuais?.margemLiquida || '0.00'}%`],
+      [labelResultado, formatCurrency(dre.lucroLiquido), `${dre.percentuais?.margemLiquida || '0.00'}%`],
     ];
 
       autoTable(doc, {
@@ -245,23 +269,23 @@ const DreMonthly = () => {
         1: { cellWidth: 45, halign: 'right' },
         2: { cellWidth: 38, halign: 'right' },
       },
-      didParseCell: (data) => {
-        const label = data.row.raw?.[0];
+          didParseCell: (data) => {
+              const label = data.row.raw?.[0];
 
-        if (
-          label === 'Receita Líquida' ||
-          label === 'Lucro Bruto' ||
-          label === 'Resultado Operacional' ||
-          label === 'Resultado Líquido do Período'
-        ) {
-          data.cell.styles.fontStyle = 'bold';
-          data.cell.styles.fillColor = [245, 245, 245];
-        }
+              if (
+                  label === 'Receita Líquida' ||
+                  label === 'Lucro Bruto' ||
+                  label === 'Resultado Operacional' ||
+                  label === labelResultado
+              ) {
+                  data.cell.styles.fontStyle = 'bold';
+                  data.cell.styles.fillColor = [245, 245, 245];
+              }
 
-        if (label === 'Resultado Líquido do Período') {
-          data.cell.styles.fillColor = [254, 243, 199];
-        }
-      },
+              if (label === labelResultado) {
+                  data.cell.styles.fillColor = [254, 243, 199];
+              }
+          },
     });
 
       const movimentacoesBodyPDF = possuiMovimentacoesFinanceiras
@@ -342,7 +366,13 @@ const DreMonthly = () => {
 
       const finalY = inicioObservacoesPDF + alturaObservacoesPDF + 6;
 
-      if (dre.closed) {
+      if (isGerencial) {
+          doc.text(
+              'Status: Demonstrativo gerencial — sujeito a alterações',
+              14,
+              finalY
+          );
+      } else if (dre.closed) {
           const statusFechamentoPDF =
               dre.origemDados === 'snapshot_fechamento'
                   ? 'Status: Mês fechado — demonstrativo histórico'
@@ -400,13 +430,15 @@ const DreMonthly = () => {
           );
       }
 
-      const tipoDocumentoPDF = !dre.closed
-          ? 'Preliminar'
-          : dre.origemDados === 'snapshot_fechamento'
-              ? 'Historico'
-              : dre.origemDados === 'recalculado_sem_snapshot'
-                  ? 'Recalculado'
-                  : 'Origem_Nao_Confirmada';
+      const tipoDocumentoPDF = isGerencial
+          ? 'Gerencial'
+          : !dre.closed
+              ? 'Preliminar'
+              : dre.origemDados === 'snapshot_fechamento'
+                  ? 'Historico'
+                  : dre.origemDados === 'recalculado_sem_snapshot'
+                      ? 'Recalculado'
+                      : 'Origem_Nao_Confirmada';
 
       doc.save(`DRE_${tipoDocumentoPDF}_Bebidas_e_Companhia_${period.replaceAll(' ', '_')}.pdf`);
       toast.success('PDF gerado com sucesso!');
@@ -442,7 +474,8 @@ const DreMonthly = () => {
     const possuiDREPeriodoAtual =
         Boolean(dre) &&
         dreLoadedPeriod?.month === selectedMonth &&
-        dreLoadedPeriod?.year === selectedYear;
+        dreLoadedPeriod?.year === selectedYear &&
+        dreLoadedPeriod?.metodologia === metodologia;
 
     if (loading || (dre && !possuiDREPeriodoAtual)) {
         return (
@@ -503,9 +536,35 @@ const DreMonthly = () => {
                           ))}
                       </select>
                   </div>
-        </div>
+              </div>
 
-        <div className="flex flex-wrap gap-3 mt-5">
+              <div className="flex flex-wrap gap-2 mt-5">
+                  <button
+                      type="button"
+                      onClick={() => setMetodologia('competencia')}
+                      disabled={closing}
+                      className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 ${metodologia === 'competencia'
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          }`}
+                  >
+                      Por competência
+                  </button>
+
+                  <button
+                      type="button"
+                      onClick={() => setMetodologia('gerencial')}
+                      disabled={closing}
+                      className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50 ${metodologia === 'gerencial'
+                              ? 'bg-amber-500 text-white'
+                              : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                          }`}
+                  >
+                      Visão gerencial
+                  </button>
+              </div>
+
+              <div className="flex flex-wrap gap-3 mt-5">
           <button
             onClick={handleExportExcel}
             className="flex items-center gap-2 px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 text-sm"
@@ -522,25 +581,27 @@ const DreMonthly = () => {
                       Exportar PDF
           </button>
 
-          {!dre.closed ? (
-            <button
-              onClick={handleCloseMonth}
-              disabled={closing}
-              className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 text-sm"
-            >
-              {closing ? (
-                <Loader className="w-4 h-4 animate-spin" />
-              ) : (
-                <CheckCircle className="w-4 h-4" />
-              )}
-              Fechar Mês
-            </button>
-          ) : (
-            <div className="flex items-center gap-2 px-4 py-2 bg-green-100 text-green-700 rounded-lg text-sm">
-              <CheckCircle className="w-4 h-4" />
-              Mês Fechado
-            </div>
-          )}
+                  {metodologia === 'competencia' && (
+                      !dre.closed ? (
+                          <button
+                              onClick={handleCloseMonth}
+                              disabled={closing}
+                              className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50 text-sm"
+                          >
+                              {closing ? (
+                                  <Loader className="w-4 h-4 animate-spin" />
+                              ) : (
+                                  <CheckCircle className="w-4 h-4" />
+                              )}
+                              Fechar Mês
+                          </button>
+                      ) : (
+                          <div className="flex items-center gap-2 px-4 py-2 bg-green-100 text-green-700 rounded-lg text-sm">
+                              <CheckCircle className="w-4 h-4" />
+                              Mês Fechado
+                          </div>
+                      )
+                  )}
         </div>
       </div>
 
@@ -549,9 +610,9 @@ const DreMonthly = () => {
           <h2 className="text-2xl font-bold text-gray-900 print:text-xl">
             Bebidas & Companhia
           </h2>
-          <p className="text-gray-700 mt-1 font-medium">
-            Demonstração do Resultado do Exercício
-          </p>
+                  <p className="text-gray-700 mt-1 font-medium">
+                      {tituloDemonstrativo}
+                  </p>
                   <p className="text-sm text-gray-600 mt-1">
                       Período: {months[selectedMonth - 1]} de {selectedYear}
                   </p>
@@ -586,7 +647,7 @@ const DreMonthly = () => {
           <Line label="Outras Despesas" value={dre.outrasDespesas} />
 
                   <Line
-                      label="Resultado Líquido do Período"
+                      label={labelResultado}
                       value={dre.lucroLiquido}
                       percent={dre.percentuais?.margemLiquida || '0.00'}
                       bold
